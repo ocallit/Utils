@@ -1,2 +1,5 @@
 # Utilities
-Useful php functions &amp; methods for strings and methods
+Useful 
+
+- php functions &amp; methods for strings and methods
+- features

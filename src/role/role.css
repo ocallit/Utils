@@ -1,0 +1,123 @@
+:root {
+  --rjrole-bg: #fff; --rjrole-fg: #1d2129; --rjrole-muted: #667085; --rjrole-border: #d0d5dd;
+  --rjrole-accent: #1d4ed8; --rjrole-bad: #b42318; --rjrole-bad-bg: #fee4e2; --rjrole-good: #067647; --rjrole-good-bg: #dcfae6;
+  --rjrole-warn: #93370d; --rjrole-warn-bg: #fef0c7; --rjrole-warn-border: #f79009;
+  --rjrole-blue: #1d4ed8; --rjrole-blue-bg: #dbe7ff; --rjrole-gray: #475467; --rjrole-gray-bg: #eaecf0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --rjrole-bg: #14161a; --rjrole-fg: #e6e8ec; --rjrole-muted: #98a2b3; --rjrole-border: #3a3f48;
+    --rjrole-accent: #7aa2ff; --rjrole-bad: #fda29b; --rjrole-bad-bg: #4a1d1a; --rjrole-good: #75e0a7; --rjrole-good-bg: #123524;
+    --rjrole-warn: #fec84b; --rjrole-warn-bg: #4e3a05; --rjrole-warn-border: #fec84b;
+    --rjrole-blue: #9db9ff; --rjrole-blue-bg: #14264f; --rjrole-gray: #cfd4dc; --rjrole-gray-bg: #2a2f38;
+  }
+}
+.rjrole-page { margin: 0; background: var(--rjrole-bg); color: var(--rjrole-fg); font: 15px/1.4 system-ui, sans-serif; }
+.rjrole-main { width: 95%; margin: 0 auto; padding: 16px 0; }
+.rjrole-main h1 { font-size: 1.4rem; margin: 0 0 12px; }
+
+
+
+.rjrole-toolbar { display: flex; gap: 8px; margin-bottom: 8px; }
+.rjrole-toolbar .rjrole-search { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--rjrole-border); border-radius: 4px; background: var(--rjrole-bg); color: inherit; font: inherit; }
+.rjrole-toolbar .rjrole-export { padding: 6px 14px; border: 1px solid var(--rjrole-border); border-radius: 4px; background: var(--rjrole-bg); color: inherit; font: inherit; cursor: pointer; }
+
+.rjrole-dialog { width: min(900px, 95vw); max-width: 98vw; max-height: 95vh; min-width: 300px; min-height: 140px; padding: 0; border: 1px solid var(--rjrole-border); border-radius: 8px; background: var(--rjrole-bg); color: var(--rjrole-fg); resize: both; overflow: hidden; box-shadow: 0 8px 28px rgba(0, 0, 0, .3); }
+.rjrole-dialog[open] { display: flex; flex-direction: column; }
+.rjrole-titlebar { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; border-bottom: 1px solid var(--rjrole-border); background: var(--rjrole-border); cursor: move; user-select: none; touch-action: none; }
+.rjrole-title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rjrole-x { border: 0; background: none; color: inherit; font-size: 1.4rem; line-height: 1; padding: 0 8px; cursor: pointer; border-radius: 4px; }
+.rjrole-x:hover { background: var(--rjrole-bad-bg); color: var(--rjrole-bad); }
+.rjrole-x:focus-visible { outline: 2px solid var(--rjrole-accent); }
+.rjrole-dialog::backdrop { background: transparent; } /* the page stays visible behind */
+.rjrole-form { display: flex; flex-direction: column; flex: 1; min-height: 0; margin: 0; }
+.rjrole-cards { flex: 1; min-height: 0; overflow: auto; padding: 8px 10px; display: flex; flex-flow: row wrap; align-items: flex-start; align-content: flex-start; gap: 8px; }
+.rjrole-cards > * { flex: 0 1 auto; max-width: 100%; box-sizing: border-box; } /* every group takes the width of its cards (fit-content) and the groups fill the rows of the dialog */
+.rjrole-cards > .rjrole-note, .rjrole-cards > .rjrole-table, .rjrole-cards > .rjhist-table, .rjrole-cards > .rjrole-error, .rjrole-cards > .rjrole-info-text { flex: 1 1 100%; }
+.rjrole-form fieldset { border: 1px solid var(--rjrole-border); border-radius: 6px; margin: 0; padding: 2px 6px 6px; min-width: 0; }
+.rjrole-form legend { font-weight: 600; font-size: .85rem; padding: 0 4px; }
+.rjrole-group { display: flex; flex-flow: row wrap; gap: 6px; }
+.rjrole-card { flex: 1 1 210px; max-width: 380px; min-width: 0; padding: 4px 8px 5px; border: 1px solid var(--rjrole-border); border-radius: 6px; font-size: .9rem; }
+.rjrole-card-wide { flex-basis: 100%; max-width: none; }
+.rjrole-cardhead { display: flex; align-items: center; gap: 4px; margin-bottom: 2px; font-weight: 600; }
+.rjrole-cardhead label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rjrole-info { border: 0; background: none; color: var(--rjrole-muted); cursor: pointer; padding: 0 2px; font-size: 1rem; line-height: 1; }
+.rjrole-info:hover { color: var(--rjrole-accent); }
+.rjrole-edited { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rjrole-legend { color: var(--rjrole-muted); font-size: .8rem; margin-bottom: 8px; }
+.rjrole-actions { display: inline-flex; gap: 4px; }
+.rjrole-actions button { padding: 2px 10px; border: 1px solid var(--rjrole-border); border-radius: 4px; background: var(--rjrole-bg); color: inherit; font: inherit; cursor: pointer; }
+.rjrole-actions button:focus-visible { outline: 2px solid var(--rjrole-accent); outline-offset: 1px; }
+.rjrole-info-text { white-space: pre-wrap; }
+.rjrole-card input, .rjrole-card select { min-width: 0; padding: 3px 6px; border: 1px solid var(--rjrole-border); border-radius: 4px; background: var(--rjrole-bg); color: inherit; font: inherit; }
+.rjrole-card input:focus-visible, .rjrole-card select:focus-visible, .rjrole-buttons button:focus-visible { outline: 2px solid var(--rjrole-accent); outline-offset: 1px; }
+.rjrole-error { color: var(--rjrole-bad); font-size: .8rem; min-height: 0; }
+.rjrole-report { width: 100%; box-sizing: border-box; margin: 4px 0; font: .8rem/1.3 ui-monospace, monospace; background: var(--rjrole-bg); color: var(--rjrole-fg); border: 1px solid var(--rjrole-border); border-radius: 4px; }
+.rjrole-error summary { cursor: pointer; margin-top: 4px; }
+.rjrole-error button { padding: 4px 12px; border: 1px solid var(--rjrole-border); border-radius: 4px; background: var(--rjrole-bg); color: inherit; font: inherit; cursor: pointer; }
+.rjrole-error pre { white-space: pre-wrap; overflow-x: auto; max-height: 40vh; margin: 4px 0 0; font-size: .8rem; }
+.rjrole-main .rjrole-error { font-size: 1rem; padding: 10px 12px; border: 1px solid var(--rjrole-bad); background: var(--rjrole-bad-bg); border-radius: 6px; }
+.rjrole-buttons { display: flex; justify-content: flex-end; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--rjrole-border); }
+.rjrole-buttons button { padding: 5px 14px; border: 1px solid var(--rjrole-border); border-radius: 4px; background: var(--rjrole-bg); color: inherit; font: inherit; cursor: pointer; }
+.rjrole-buttons .rjrole-primary { background: var(--rjrole-accent); border-color: var(--rjrole-accent); color: #fff; }
+
+/* the key button, red when it edits */
+.rjrole-key { display: inline-flex; align-items: center; padding: 4px; border: 0; background: none; color: inherit; cursor: pointer; border-radius: 4px; }
+.rjrole-key svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rjrole-key-label { margin-left: 6px; font: inherit; }
+.rjrole-key-edit { color: var(--rjrole-bad); }
+.rjrole-key:hover { color: var(--rjrole-accent); }
+.rjrole-key:focus-visible { outline: 2px solid var(--rjrole-accent); outline-offset: 1px; }
+
+/* the colors of allowed_values: red green amber blue gray, or #rgb / #rrggbb */
+.rjrole-red { color: var(--rjrole-bad); }
+.rjrole-green { color: var(--rjrole-good); }
+.rjrole-amber { color: var(--rjrole-warn); }
+.rjrole-blue { color: var(--rjrole-blue); }
+.rjrole-gray { color: var(--rjrole-gray); }
+.rjrole-value { display: inline-block; padding: 0 6px; border-radius: 4px; font-weight: 600; white-space: nowrap; }
+.rjrole-value.rjrole-red { background: var(--rjrole-bad-bg); }
+.rjrole-value.rjrole-green { background: var(--rjrole-good-bg); }
+.rjrole-value.rjrole-amber { background: var(--rjrole-warn-bg); }
+.rjrole-value.rjrole-blue { background: var(--rjrole-blue-bg); }
+.rjrole-value.rjrole-gray { background: var(--rjrole-gray-bg); }
+.rjrole-value.rjrole-hex { background: rgba(127, 127, 127, .15); }
+.rjrole-options { display: flex; flex-wrap: wrap; gap: 4px; }
+.rjrole-opt { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--rjrole-border); border-radius: 12px; cursor: pointer; white-space: nowrap; }
+.rjrole-opt:has(input:checked) { border-color: currentColor; background: rgba(127, 127, 127, .14); font-weight: 600; }
+.rjrole-opt:focus-within { outline: 2px solid var(--rjrole-accent); outline-offset: 1px; }
+.rjrole-card select { min-width: 0; width: 100%; padding: 3px 6px; border: 1px solid var(--rjrole-border); border-radius: 4px; background: var(--rjrole-bg); color: inherit; font: inherit; }
+.rjrole-warn { color: var(--rjrole-warn); font-size: .75rem; }
+.rjrole-edited { color: var(--rjrole-muted); font-size: .75rem; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rjrole-info-text ul { margin: 6px 0 0; padding-left: 18px; }
+.rjrole-note { color: var(--rjrole-warn); background: var(--rjrole-warn-bg); border-radius: 6px; padding: 4px 8px; font-size: .85rem; }
+.rjrole-toolbar .rjrole-picker { flex: 0 0 260px; min-width: 0; padding: 6px 8px; border: 1px solid var(--rjrole-border); border-radius: 4px; background: var(--rjrole-bg); color: inherit; font: inherit; }
+
+/* the actions column of the table: three small buttons */
+.rjrole-actions button { min-width: 28px; }
+
+/* the read only view of the permissions of a user: a plain table to copy into Word or Excel */
+.rjrole-table { border-collapse: collapse; width: 100%; font-size: .9rem; user-select: text; }
+.rjrole-table th, .rjrole-table td { border: 1px solid var(--rjrole-border); padding: 4px 8px; text-align: left; vertical-align: top; }
+.rjrole-table thead th { position: sticky; top: 0; background: var(--rjrole-border); font-weight: 600; }
+.rjrole-table tbody tr:nth-child(even) { background: rgba(127, 127, 127, .08); }
+
+/* the tabs of the page */
+.rjrole-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; border-bottom: 1px solid var(--rjrole-border); }
+.rjrole-tab { padding: 6px 14px; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.rjrole-tab[aria-selected="true"] { border-color: var(--rjrole-border); background: var(--rjrole-border); font-weight: 600; }
+.rjrole-tab:focus-visible { outline: 2px solid var(--rjrole-accent); outline-offset: 1px; }
+.rjrole-panel[hidden] { display: none; }
+.rjrole-toolbar .rjrole-new { padding: 6px 14px; border: 1px solid var(--rjrole-accent); border-radius: 4px; background: var(--rjrole-accent); color: #fff; font: inherit; cursor: pointer; }
+/* the form of a role */
+.rjrole-field { display: flex; flex-direction: column; gap: 2px; flex: 1 1 100%; }
+.rjrole-field input, .rjrole-field textarea { padding: 5px 8px; border: 1px solid var(--rjrole-border); border-radius: 4px; background: var(--rjrole-bg); color: inherit; font: inherit; }
+.rjrole-field textarea { min-height: 90px; resize: vertical; }
+.rjrole-field input:focus-visible, .rjrole-field textarea:focus-visible { outline: 2px solid var(--rjrole-accent); outline-offset: 1px; }
+/* the roles of a user in the key dialog */
+.rjrole-roles { display: flex; flex-flow: row wrap; gap: 6px; }
+.rjrole-role { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--rjrole-border); border-radius: 12px; cursor: pointer; }
+.rjrole-role:has(input:checked) { border-color: currentColor; background: rgba(127, 127, 127, .14); font-weight: 600; }
+.rjrole-role:has(input:disabled) { cursor: default; opacity: .8; }
+.rjrole-role:focus-within { outline: 2px solid var(--rjrole-accent); outline-offset: 1px; }
+.rjrole-by { color: var(--rjrole-muted); font-size: .85em; }

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>rjTabSelect demo</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.0/dist/css/tabulator.min.css">
+    <link rel="stylesheet" href="tabulator_select.css">
+    <style>body { font: 15px/1.4 system-ui, sans-serif; margin: 16px; } #log { font: .8rem ui-monospace, monospace; white-space: pre-wrap; }</style>
+</head>
+<body>
+<h1>rjTabSelect</h1>
+<p>Mark rows: the totals of the marked rows show over the columns. ☑ only the marked rows, ☐ only the unmarked, a all of them. The box in the header marks / unmarks the rows shown.</p>
+<div id="table"></div>
+<p><button type="button" id="reload">replaceData (the selection stays)</button> <button type="button" id="clear">clear</button></p>
+<div id="log"></div>
+<script src="https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.0/dist/js/tabulator.min.js"></script>
+<script src="tabulator_select.js"></script>
+<script>
+    const rows = [
+        {id: 1, doc: 'F-100', currency_id: 1, total: 1200.5, quantity: 3, in_out: 'In', rolls: 10},
+        {id: 2, doc: 'F-101', currency_id: 2, total: 300, quantity: 1, in_out: 'Out', rolls: 4},
+        {id: 3, doc: 'F-102', currency_id: 1, total: '1,000.00', quantity: 2, in_out: 'In', rolls: 6},
+        {id: 4, doc: 'F-103', currency_id: 2, total: 50.25, quantity: 5, in_out: 'Out', rolls: 1},
+        {id: 5, doc: 'F-104', currency_id: 1, total: '', quantity: 7, in_out: 'In', rolls: 2},
+    ];
+    const sel = rjTabSelect(document.getElementById('table'), {
+        data: rows,
+        index: 'id',
+        layout: 'fitColumns',
+        columns: [
+            {title: 'Document', field: 'doc', headerFilter: 'input'},
+            {title: 'Currency', field: 'currency_id', formatter: 'lookup', formatterParams: {1: 'Mx', 2: 'USD'}},
+            {title: 'Total', field: 'total', hozAlign: 'right'},
+            {title: 'Quantity', field: 'quantity', hozAlign: 'right'},
+            {title: 'In / out', field: 'in_out'},
+            {title: 'Rolls', field: 'rolls', hozAlign: 'right'},
+        ],
+    }, {
+        sumCols: {
+            total: {cat: 'currency_id', labels: {1: 'Mx', 2: 'USD'}},
+            quantity: {f: 'max', decimals: 0},
+            rolls: {cat: 'in_out', net: {label: 'Stock', negative: ['Out']}, decimals: 0},
+        },
+        selected: [1],
+    });
+    document.getElementById('table').addEventListener('rjsel:changed', ev => {
+        document.getElementById('log').textContent = JSON.stringify(ev.detail, null, 1);
+    });
+    document.getElementById('reload').addEventListener('click', () => sel.table.replaceData(rows.map(r => ({...r}))));
+    document.getElementById('clear').addEventListener('click', () => sel.clear());
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+.rjsel-control { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; font-weight: normal; }
+.rjsel-control-header { font-size: .85em; }
+.rjsel-mode { display: inline-flex; cursor: pointer; }
+.rjsel-mode input { position: absolute; opacity: 0; width: 0; height: 0; margin: 0; }
+.rjsel-mode span { padding: 0 3px; border: 1px solid transparent; border-radius: 3px; line-height: 1.2; }
+.rjsel-mode input:checked + span { border-color: currentColor; background: rgba(127, 127, 127, .2); }
+.rjsel-mode input:focus-visible + span { outline: 2px solid #1d4ed8; outline-offset: 1px; }
+.rjsel-control .rjsel-all { margin: 0 0 0 4px; }
+.rjsel-above { margin-bottom: 4px; }
+.rjsel-col .rjsel-box { margin: 0; vertical-align: middle; }
+.tabulator-row.rjsel-selected { background-color: rgba(29, 78, 216, .08); }
+.rjsel-total { text-align: right; white-space: nowrap; }
+.rjsel-line + .rjsel-line { margin-top: 1px; }

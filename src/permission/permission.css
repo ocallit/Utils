@@ -1,0 +1,103 @@
+:root {
+  --rjperm-bg: #fff; --rjperm-fg: #1d2129; --rjperm-muted: #667085; --rjperm-border: #d0d5dd;
+  --rjperm-accent: #1d4ed8; --rjperm-bad: #b42318; --rjperm-bad-bg: #fee4e2; --rjperm-good: #067647; --rjperm-good-bg: #dcfae6;
+  --rjperm-warn: #93370d; --rjperm-warn-bg: #fef0c7; --rjperm-warn-border: #f79009;
+  --rjperm-blue: #1d4ed8; --rjperm-blue-bg: #dbe7ff; --rjperm-gray: #475467; --rjperm-gray-bg: #eaecf0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --rjperm-bg: #14161a; --rjperm-fg: #e6e8ec; --rjperm-muted: #98a2b3; --rjperm-border: #3a3f48;
+    --rjperm-accent: #7aa2ff; --rjperm-bad: #fda29b; --rjperm-bad-bg: #4a1d1a; --rjperm-good: #75e0a7; --rjperm-good-bg: #123524;
+    --rjperm-warn: #fec84b; --rjperm-warn-bg: #4e3a05; --rjperm-warn-border: #fec84b;
+    --rjperm-blue: #9db9ff; --rjperm-blue-bg: #14264f; --rjperm-gray: #cfd4dc; --rjperm-gray-bg: #2a2f38;
+  }
+}
+.rjperm-page { margin: 0; background: var(--rjperm-bg); color: var(--rjperm-fg); font: 15px/1.4 system-ui, sans-serif; }
+.rjperm-main { width: 95%; margin: 0 auto; padding: 16px 0; }
+.rjperm-main h1 { font-size: 1.4rem; margin: 0 0 12px; }
+
+
+
+.rjperm-toolbar { display: flex; gap: 8px; margin-bottom: 8px; }
+.rjperm-toolbar .rjperm-search { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--rjperm-border); border-radius: 4px; background: var(--rjperm-bg); color: inherit; font: inherit; }
+.rjperm-toolbar .rjperm-export { padding: 6px 14px; border: 1px solid var(--rjperm-border); border-radius: 4px; background: var(--rjperm-bg); color: inherit; font: inherit; cursor: pointer; }
+
+.rjperm-dialog { width: min(900px, 95vw); max-width: 98vw; max-height: 95vh; min-width: 300px; min-height: 140px; padding: 0; border: 1px solid var(--rjperm-border); border-radius: 8px; background: var(--rjperm-bg); color: var(--rjperm-fg); resize: both; overflow: hidden; box-shadow: 0 8px 28px rgba(0, 0, 0, .3); }
+.rjperm-dialog[open] { display: flex; flex-direction: column; }
+.rjperm-titlebar { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; border-bottom: 1px solid var(--rjperm-border); background: var(--rjperm-border); cursor: move; user-select: none; touch-action: none; }
+.rjperm-title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rjperm-x { border: 0; background: none; color: inherit; font-size: 1.4rem; line-height: 1; padding: 0 8px; cursor: pointer; border-radius: 4px; }
+.rjperm-x:hover { background: var(--rjperm-bad-bg); color: var(--rjperm-bad); }
+.rjperm-x:focus-visible { outline: 2px solid var(--rjperm-accent); }
+.rjperm-dialog::backdrop { background: transparent; } /* the page stays visible behind */
+.rjperm-form { display: flex; flex-direction: column; flex: 1; min-height: 0; margin: 0; }
+.rjperm-cards { flex: 1; min-height: 0; overflow: auto; padding: 8px 10px; display: flex; flex-flow: row wrap; align-items: flex-start; align-content: flex-start; gap: 8px; }
+.rjperm-cards > * { flex: 0 1 auto; max-width: 100%; box-sizing: border-box; } /* every group takes the width of its cards (fit-content) and the groups fill the rows of the dialog */
+.rjperm-cards > .rjperm-note, .rjperm-cards > .rjperm-table, .rjperm-cards > .rjhist-table, .rjperm-cards > .rjperm-error, .rjperm-cards > .rjperm-info-text { flex: 1 1 100%; }
+.rjperm-form fieldset { border: 1px solid var(--rjperm-border); border-radius: 6px; margin: 0; padding: 2px 6px 6px; min-width: 0; }
+.rjperm-form legend { font-weight: 600; font-size: .85rem; padding: 0 4px; }
+.rjperm-group { display: flex; flex-flow: row wrap; gap: 6px; }
+.rjperm-card { flex: 1 1 210px; max-width: 380px; min-width: 0; padding: 4px 8px 5px; border: 1px solid var(--rjperm-border); border-radius: 6px; font-size: .9rem; }
+.rjperm-card-wide { flex-basis: 100%; max-width: none; }
+.rjperm-cardhead { display: flex; align-items: center; gap: 4px; margin-bottom: 2px; font-weight: 600; }
+.rjperm-cardhead label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rjperm-info { border: 0; background: none; color: var(--rjperm-muted); cursor: pointer; padding: 0 2px; font-size: 1rem; line-height: 1; }
+.rjperm-info:hover { color: var(--rjperm-accent); }
+.rjperm-edited { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rjperm-legend { color: var(--rjperm-muted); font-size: .8rem; margin-bottom: 8px; }
+.rjperm-actions { display: inline-flex; gap: 4px; }
+.rjperm-actions button { padding: 2px 10px; border: 1px solid var(--rjperm-border); border-radius: 4px; background: var(--rjperm-bg); color: inherit; font: inherit; cursor: pointer; }
+.rjperm-actions button:focus-visible { outline: 2px solid var(--rjperm-accent); outline-offset: 1px; }
+.rjperm-info-text { white-space: pre-wrap; }
+.rjperm-card input, .rjperm-card select { min-width: 0; padding: 3px 6px; border: 1px solid var(--rjperm-border); border-radius: 4px; background: var(--rjperm-bg); color: inherit; font: inherit; }
+.rjperm-card input:focus-visible, .rjperm-card select:focus-visible, .rjperm-buttons button:focus-visible { outline: 2px solid var(--rjperm-accent); outline-offset: 1px; }
+.rjperm-error { color: var(--rjperm-bad); font-size: .8rem; min-height: 0; }
+.rjperm-report { width: 100%; box-sizing: border-box; margin: 4px 0; font: .8rem/1.3 ui-monospace, monospace; background: var(--rjperm-bg); color: var(--rjperm-fg); border: 1px solid var(--rjperm-border); border-radius: 4px; }
+.rjperm-error summary { cursor: pointer; margin-top: 4px; }
+.rjperm-error button { padding: 4px 12px; border: 1px solid var(--rjperm-border); border-radius: 4px; background: var(--rjperm-bg); color: inherit; font: inherit; cursor: pointer; }
+.rjperm-error pre { white-space: pre-wrap; overflow-x: auto; max-height: 40vh; margin: 4px 0 0; font-size: .8rem; }
+.rjperm-main .rjperm-error { font-size: 1rem; padding: 10px 12px; border: 1px solid var(--rjperm-bad); background: var(--rjperm-bad-bg); border-radius: 6px; }
+.rjperm-buttons { display: flex; justify-content: flex-end; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--rjperm-border); }
+.rjperm-buttons button { padding: 5px 14px; border: 1px solid var(--rjperm-border); border-radius: 4px; background: var(--rjperm-bg); color: inherit; font: inherit; cursor: pointer; }
+.rjperm-buttons .rjperm-primary { background: var(--rjperm-accent); border-color: var(--rjperm-accent); color: #fff; }
+
+/* the key button, red when it edits */
+.rjperm-key { display: inline-flex; align-items: center; padding: 4px; border: 0; background: none; color: inherit; cursor: pointer; border-radius: 4px; }
+.rjperm-key svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rjperm-key-label { margin-left: 6px; font: inherit; }
+.rjperm-key-edit { color: var(--rjperm-bad); }
+.rjperm-key:hover { color: var(--rjperm-accent); }
+.rjperm-key:focus-visible { outline: 2px solid var(--rjperm-accent); outline-offset: 1px; }
+
+/* the colors of allowed_values: red green amber blue gray, or #rgb / #rrggbb */
+.rjperm-red { color: var(--rjperm-bad); }
+.rjperm-green { color: var(--rjperm-good); }
+.rjperm-amber { color: var(--rjperm-warn); }
+.rjperm-blue { color: var(--rjperm-blue); }
+.rjperm-gray { color: var(--rjperm-gray); }
+.rjperm-value { display: inline-block; padding: 0 6px; border-radius: 4px; font-weight: 600; white-space: nowrap; }
+.rjperm-value.rjperm-red { background: var(--rjperm-bad-bg); }
+.rjperm-value.rjperm-green { background: var(--rjperm-good-bg); }
+.rjperm-value.rjperm-amber { background: var(--rjperm-warn-bg); }
+.rjperm-value.rjperm-blue { background: var(--rjperm-blue-bg); }
+.rjperm-value.rjperm-gray { background: var(--rjperm-gray-bg); }
+.rjperm-value.rjperm-hex { background: rgba(127, 127, 127, .15); }
+.rjperm-options { display: flex; flex-wrap: wrap; gap: 4px; }
+.rjperm-opt { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--rjperm-border); border-radius: 12px; cursor: pointer; white-space: nowrap; }
+.rjperm-opt:has(input:checked) { border-color: currentColor; background: rgba(127, 127, 127, .14); font-weight: 600; }
+.rjperm-opt:focus-within { outline: 2px solid var(--rjperm-accent); outline-offset: 1px; }
+.rjperm-card select { min-width: 0; width: 100%; padding: 3px 6px; border: 1px solid var(--rjperm-border); border-radius: 4px; background: var(--rjperm-bg); color: inherit; font: inherit; }
+.rjperm-warn { color: var(--rjperm-warn); font-size: .75rem; }
+.rjperm-edited { color: var(--rjperm-muted); font-size: .75rem; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rjperm-info-text ul { margin: 6px 0 0; padding-left: 18px; }
+.rjperm-note { color: var(--rjperm-warn); background: var(--rjperm-warn-bg); border-radius: 6px; padding: 4px 8px; font-size: .85rem; }
+.rjperm-toolbar .rjperm-picker { flex: 0 0 260px; min-width: 0; padding: 6px 8px; border: 1px solid var(--rjperm-border); border-radius: 4px; background: var(--rjperm-bg); color: inherit; font: inherit; }
+
+/* the actions column of the table: three small buttons */
+.rjperm-actions button { min-width: 28px; }
+
+/* the read only view of the permissions of a user: a plain table to copy into Word or Excel */
+.rjperm-table { border-collapse: collapse; width: 100%; font-size: .9rem; user-select: text; }
+.rjperm-table th, .rjperm-table td { border: 1px solid var(--rjperm-border); padding: 4px 8px; text-align: left; vertical-align: top; }
+.rjperm-table thead th { position: sticky; top: 0; background: var(--rjperm-border); font-weight: 600; }
+.rjperm-table tbody tr:nth-child(even) { background: rgba(127, 127, 127, .08); }

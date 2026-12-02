@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+    <meta charset="UTF-8">
+    <title>Ejemplo ClasificadorTabs</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="clasificador.css">
+    <link rel="stylesheet" href="clasificador_tabs.css">
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+    <script src="clasificador.js"></script>
+    <script src="clasificador_tabs.js"></script>
+</head>
+<body>
+<h1>Ejemplo de clasificador_tabs.js</h1>
+
+<p>
+    <button type="button" id="abrir_dialogo">Abrir en diálogo: ClasificadorTabs.openDialog(opciones())</button>
+    <label><input type="checkbox" id="simula_error"> Simular error al guardar</label>
+</p>
+
+<h2>En la página: ClasificadorTabs.create(el, opciones())</h2>
+<div id="en_pagina"></div>
+
+<script id="ejemplo_script">
+    // Cada pestaña es un Clasificador independiente: mismas personas con otro permiso, o cosas distintas (tiendas).
+    function opciones() {
+        const usuarios = [
+            {user_id: 1, nick: 'Mary', puede_editar: 'RW', puede_borrar: 'No'},
+            {user_id: 2, nick: 'Joe', puede_editar: 'RO', puede_borrar: 'No'},
+            {user_id: 3, nick: 'Ana', puede_editar: 'Nada', puede_borrar: 'Si'},
+            {user_id: 4, nick: 'Luis', puede_editar: 'Nada', puede_borrar: 'No'},
+            {user_id: 5, nick: 'Óscar', puede_editar: 'RO', puede_borrar: 'No'},
+        ];
+        const tiendas = [
+            {tienda_id: 'AL', nombre: 'AL (T)', visible: 'Si'},
+            {tienda_id: 'CH', nombre: 'CH (T)', visible: 'Si'},
+            {tienda_id: 'GDL', nombre: 'GDL (T)', visible: 'No'},
+            {tienda_id: 'UG', nombre: 'UG (T)', visible: 'Si'},
+        ];
+        return {
+            title: 'Permisos para Notas de Bodega',
+            tabs: [
+                {id: 'puede_editar', label: 'Editar', clasificador: {
+                    title: 'Quién puede editar', itemNoun: 'Usuarios',
+                    buckets: [
+                        {id: 'Nada', label: 'X', title: 'Sin Permiso'},
+                        {id: 'RO', label: 'RO', title: 'Sólo Lectura'},
+                        {id: 'RW', label: 'RW', title: 'Editar'},
+                    ],
+                    fields: {id: 'user_id', label: 'nick', bucket: 'puede_editar'},
+                    items: usuarios,
+                }},
+                {id: 'puede_borrar', label: 'Borrar', clasificador: {
+                    title: 'Quién puede borrar', itemNoun: 'Usuarios',
+                    buckets: [{id: 'No', label: 'No', title: 'No puede'}, {id: 'Si', label: 'Sí', title: 'Sí puede'}],
+                    fields: {id: 'user_id', label: 'nick', bucket: 'puede_borrar'},
+                    items: usuarios,
+                }},
+                {id: 'tiendas', label: 'Tiendas visibles', clasificador: {
+                    title: 'Tiendas que se muestran', itemNoun: 'Tiendas',
+                    buckets: [{id: 'Si', label: 'Sí', title: 'Visible'}, {id: 'No', label: 'No', title: 'Oculta'}],
+                    fields: {id: 'tienda_id', label: 'nombre', bucket: 'visible'},
+                    items: tiendas,
+                }},
+            ],
+            // Un solo guardado con todas las pestañas que cambiaron. En producción: un POST; lanzar Error si falla.
+            onSave: async function (pestanasSinGuardar) {
+                console.log('onSave', pestanasSinGuardar);
+                await new Promise(resolve => setTimeout(resolve, 300));
+                if (document.getElementById('simula_error').checked)
+                    throw new Error('No se pudo guardar (error simulado)');
+            },
+            onClose: function () { console.log('onClose'); },
+        };
+    }
+
+    var enPagina = ClasificadorTabs.create(document.getElementById('en_pagina'), opciones());
+    var enDialogo = null;
+    document.getElementById('abrir_dialogo').addEventListener('click', function () {
+        enDialogo = ClasificadorTabs.openDialog(opciones());
+    });
+</script>
+</body>
+</html>

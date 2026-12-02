@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+    <meta charset="UTF-8">
+    <title>Ejemplo Clasificador</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="clasificador.css">
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.7/Sortable.min.js" integrity="sha512-ri8dokds012Oxz+iFzMs4KNJXVc+h7J1zq6unM1NTtzBLj4jD1R5BWiK6QycK0TdSdkt7zYcIcv6sUPhmYkbdQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="clasificador.js"></script>
+</head>
+<body>
+<h1>Ejemplo de clasificador.js</h1>
+
+<div id="ejemplo_botones" style="margin:1em;padding:1em;border-bottom:1px silver solid">
+    <button type="button" onclick="console.log('value', clasifica.value())">value() ver consola</button>
+    <button type="button" onclick="console.log('changes', clasifica.changes(), 'isDirty', clasifica.isDirty())">changes() ver consola</button>
+    <button type="button" onclick="clasifica.move(clasifica.value().Si, 'Hide')">move(todos los Si, 'Hide')</button>
+    <button type="button" onclick="clasifica.reset()">reset()</button>
+    <button type="button" onclick="clasifica.setEditable(!clasifica.isEditable())">setEditable(on/off)</button>
+</div>
+
+<div id="clasifica"></div>
+
+<script id="ejemplo_script">
+    // Grupos en memoria para que el ejemplo corra sin servidor.
+    // En producción: groups: Clasificador.groupsApi({url: '/api/clasificaGrupo/', itemType: 'origenes'})
+    function gruposEnMemoria(grupos) {
+        let nextId = grupos.length + 1;
+        return {
+            list: async function () { return grupos.map(g => ({id: g.id, label: g.label, itemIds: g.itemIds.slice()})); },
+            save: async function (grupo) {
+                let actual = grupos.find(g => g.id === grupo.id);
+                if (!actual) {
+                    actual = {id: nextId++};
+                    grupos.push(actual);
+                }
+                actual.label = grupo.label;
+                actual.itemIds = grupo.itemIds.slice();
+                return actual;
+            },
+            remove: async function (id) { grupos.splice(grupos.findIndex(g => g.id === id), 1); },
+        };
+    }
+
+    var clasifica = Clasificador.create(document.getElementById('clasifica'), {
+        title: 'Notas registradas en VIRGOMA: ayudantes será según el destino',
+        resumen: 'El dato del AYUDANTE de ser inválido causa inconsistencia, cualquier dato es correcto o se oculta.',
+        itemNoun: 'Destino/Origenes',
+        buckets: [
+            {id: 'Si', label: 'Si', title: 'Sin Ayudantes es Inconsistencia', order: 'manual'},
+            {id: 'No', label: 'No', title: 'Sin Ayudantes válido'},
+            {id: 'Informativo', label: 'Info', title: 'Informativo, SIN Inconsistencia'},
+            {id: 'Hide', label: 'Hide', title: 'Ayudantes Oculto', order: (a, b) => b.label.localeCompare(a.label)}, // Z a A
+        ],
+        defaultBucketId: 'Si',
+        fields: {id: 'origen_id', label: 'label', bucket: 'ayudantes'},
+        items: [
+            {origen_id: '11ec6cb303b9847cad6b74867af2fe60', label: 'AL (T)'},
+            {origen_id: '11ec6cb303b99f07ad6b74867af2fe60', label: 'CH (T)', ayudantes: 'No'},
+            {origen_id: '11ec6cb303b9a8a5ad6b74867af2fe60', label: 'GDL (T)', ayudantes: 'No'},
+            {origen_id: '11ec6cb303b9b1e4ad6b74867af2fe60', label: 'GT (T)'},
+            {origen_id: '11ec6cb303b9bfe0ad6b74867af2fe60', label: 'JM (T)'},
+            {origen_id: '11ec6cb303b9c80dad6b74867af2fe60', label: 'LV (T)'},
+            {origen_id: 'cc483a12801aa9bd11ee15042c83f133', label: 'PALACIOS (TIENDA) (T)'},
+            {origen_id: '11ec6cb303b9d7e4ad6b74867af2fe60', label: 'SIM (T)', ayudantes: 'Hide'},
+            {origen_id: '11ec6cb303b9e7fdad6b74867af2fe60', label: 'UG (T)'},
+            {origen_id: '11ec99c36b101e29bb7074867af2fe60', label: 'CLAVEL (G)', title: 'MORADA, NARANJA, VERDE'},
+            {origen_id: '11ec99c36b102a52bb7074867af2fe60', label: 'COYUYA (G)', title: 'AMARILLA, CIELO, ROSA'},
+            {origen_id: '74867af2fe60903f11ec7e03a2823445', label: 'CORPORACION RC (B)', isLocked: true, lockedReason: 'Ejemplo de elemento bloqueado'},
+            {origen_id: '74867af2fe60ad6b11ec6cb41a743328', label: 'GRIS (B)'},
+            {origen_id: 'cc483a12801aa9bd11ee150406c64444', label: 'PUEBLA (BODEGA) (B)', ayudantes: 'No'},
+            {origen_id: 'f8bc123029a8941811ed8c4b723f74f3', label: 'TEXCOCO (B)'},
+        ],
+        groups: gruposEnMemoria([
+            {id: 1, label: 'Bodegas', itemIds: ['74867af2fe60ad6b11ec6cb41a743328', 'cc483a12801aa9bd11ee150406c64444', 'f8bc123029a8941811ed8c4b723f74f3']},
+        ]),
+        // Regla de ejemplo: los grupos (G) no se pueden ocultar
+        canMove: function ({item, toBucket}) {
+            if (toBucket.id === 'Hide' && item.label.endsWith('(G)'))
+                return {code: 'GROUP_NOT_HIDEABLE', reason: 'Los (G) no se pueden ocultar'};
+            return {code: 'OK'};
+        },
+        onChange: function (change) { console.log('onChange', change); },
+    });
+</script>
+</body>
+</html>
