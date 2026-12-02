@@ -1,0 +1,22 @@
+{
+  "name": "rauljose/quepex",
+  "description": "quePex: articles site with the parameter feature (system parameters, editor, gear dialog)",
+  "type": "project",
+  "license": "proprietary",
+  "require": {
+    "php": "^8.4",
+    "ext-intl": "*",
+    "ext-mbstring": "*",
+    "ocallit/sqler": "^1.60",
+    "ext-mysqli": "*"
+  },
+  "autoload": {
+    "classmap": [
+      "src/"
+    ]
+  },
+  "config": {
+    "optimize-autoloader": true,
+    "sort-packages": true
+  }
+}
