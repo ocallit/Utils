@@ -29,7 +29,13 @@ $expect('123,456,789,012,345,678,901,234,567,890.13 km',
 $expect('03/12/2026', Format::field('day', '2026-12-03'));
 $expect('20261203', Format::field('day', new DateTimeImmutable('2026-12-03'), 'Ymd'));
 $expect('14:37', Format::field('clock', '14:37:59'));
-$expect('1234', Format::field('day', '1234'));
+$expect('01/01/1970', Format::field('day', 0));
+$expect('01/01/1970', Format::field('day', '1234'));
+$expect('01/01/1970 00:00:00.500000', Format::field('day', 0.5, 'd/m/Y H:i:s.u'));
+$expect(Format::format('2026-12-03', true), Format::field('distance', '2026-12-03'));
+$expect(Format::format(true, true), Format::field('distance', true));
+$expect(Format::format('tomorrow', true), Format::field('day', 'tomorrow'));
+$expect(Format::format(new DateInterval('PT5M'), true), Format::field('name', new DateInterval('PT5M')));
 $expect('', Format::field('day', '0000-00-00'));
 $expect('01234', Format::field('zip', '01234'));
 $expect('Venta mayoreo', Format::field('kind', 'venta_mayoreo'));
@@ -43,25 +49,16 @@ $expect(Format::format('2026-12-03', true), Format::field('unconfigured', '2026-
 $expect(Format::$null, Format::field('distance', null));
 
 Format::$fieldFormats['typo'] = 'cpas';
-$failures = [
-    ['initials', 'cdmx', 'capss', 'capss'],
-    ['initials', new DateTimeImmutable('2026-12-03'), 'cap', 'cap'],
-    ['typo', null, null, 'cpas'],
-    ['distance', '1234', '#,##0.xx', '#,##0.xx'],
-    ['unknown', '1234', '', ''],
-];
-
-foreach ($failures as [$fieldName, $value, $format, $badFormat]) {
-    try {
-        Format::field($fieldName, $value, $format);
-        throw new RuntimeException("Invalid format accepted for '$fieldName'.");
-    } catch (InvalidArgumentException $e) {
-        if (!str_contains($e->getMessage(), "'$badFormat'")
-            || !str_contains($e->getMessage(), "'$fieldName'")) {
-            throw new RuntimeException("Error did not identify the format and field.", 0, $e);
-        }
-    }
-}
+$expect('cdmx', Format::field('initials', 'cdmx', 'capss'));
+$expect('1234.567', Format::field('typo', '1234.567'));
+$expect('2026-12-03', Format::field('initials', '2026-12-03', 'cap'));
+$expect('  abc  ', Format::field('initials', '  abc  ', 'capss'));
+$expect('1234', Format::field('distance', '1234', '#,##0.xx'));
+$expect('1234', Format::field('unknown', '1234', ''));
+$expect('&lt;b>', Format::field('initials', '<b>', 'capss'));
+$expect('<b>', Format::field('initials', '<b>', 'capss', false));
+$expect(Format::$null, Format::field('typo', null));
+$expect(Format::format(1234.567, true), Format::field('typo', 1234.567));
 $expect('CDMX', Format::field('typo', 'cdmx', 'caps'));
 
 echo "Format::field() tests passed.\n";

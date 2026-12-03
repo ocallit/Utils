@@ -25,7 +25,9 @@ class Format {
      * directive, or a common compact mask (Ymd, Hi, His, YmdHis).
      * Formats and their literals must be controlled by the developer.
      *
-     * @throws InvalidArgumentException If the selected format is invalid.
+     * Unknown formats leave string values unchanged, subject to HTML protection.
+     * When a recognized format cannot handle a value, fall back to format().
+     * A date format interprets numeric values as Unix timestamps in seconds.
      */
     public static function field(
         string $fieldName,
@@ -46,11 +48,8 @@ class Format {
             PREG_UNMATCHED_AS_NULL
         ) === 1;
 
-        // A bad developer-supplied format must throw, even for a null value.
-        if (!$textMode && !$numberMask && (!is_string($format) || !static::isFieldDateFormat($format))) {
-            $name = is_string($format) ? "'$format'" : get_debug_type($format);
-            throw new InvalidArgumentException("Invalid format $name for field '$fieldName'.");
-        }
+        $dateMask = !$textMode && !$numberMask && is_string($format)
+            && static::isFieldDateFormat($format);
 
         if ($value === null) {
             return static::$null;
@@ -61,9 +60,15 @@ class Format {
                 $value = (string)$value;
             }
 
+            if (!$textMode && !$numberMask && !$dateMask) {
+                return is_string($value)
+                    ? static::protectHtml($value, $protectHtml)
+                    : static::format($value, $protectHtml);
+            }
+
             if ($textMode) {
                 if (!is_scalar($value)) {
-                    return static::$error;
+                    return static::format($value, $protectHtml);
                 }
 
                 $text = (string)$value;
@@ -82,15 +87,11 @@ class Format {
             }
 
             if ($numberMask) {
-                if (!is_scalar($value)) {
-                    return static::$error;
+                if (!is_numeric($value) || stripos((string)$value, 'e') !== false) {
+                    return static::format($value, $protectHtml);
                 }
 
                 $text = (string)$value;
-                if (!is_numeric($text) || stripos($text, 'e') !== false) {
-                    return static::protectHtml($text, $protectHtml);
-                }
-
                 return ($parts[1] ?? '')
                     . static::number($text, strlen($parts[3] ?? ''), $parts[2] === '0' ? '' : ',')
                     . ($parts[4] ?? '');
@@ -100,7 +101,7 @@ class Format {
                 return static::time($value, $format);
             }
 
-            if ($value instanceof DateTimeInterface || (is_string($value) && (
+            if ($value instanceof DateTimeInterface || is_numeric($value) || (is_string($value) && (
                 static::isDateString($value)
                 || static::isDateTimeString($value)
                 || str_starts_with($value, '0000-00-00')
@@ -109,10 +110,7 @@ class Format {
                 return $result === $value ? static::protectHtml($result, $protectHtml) : $result;
             }
 
-            // A number is not a Unix timestamp just because the field has a date mask.
-            return is_scalar($value)
-                ? static::protectHtml((string)$value, $protectHtml)
-                : static::$error;
+            return static::format($value, $protectHtml);
         } catch (Throwable) {
             return is_scalar($value)
                 ? static::protectHtml((string)$value, $protectHtml)
