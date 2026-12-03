@@ -40,17 +40,6 @@ class Format {
             return static::format($value, $protectHtml);
         }
 
-        $textMode = in_array($format, ['text', 'label', 'title', 'caps'], true);
-        $numberMask = !$textMode && is_string($format) && preg_match(
-            '/\A(?:"([^"]*)")?(0|#,##0?)(?:\.(0+))?(?:"([^"]*)")?\z/',
-            $format,
-            $parts,
-            PREG_UNMATCHED_AS_NULL
-        ) === 1;
-
-        $dateMask = !$textMode && !$numberMask && is_string($format)
-            && static::isDateFormat($format);
-
         if ($value === null) {
             return static::$null;
         }
@@ -60,13 +49,7 @@ class Format {
                 $value = (string)$value;
             }
 
-            if (!$textMode && !$numberMask && !$dateMask) {
-                return is_string($value)
-                    ? static::protectHtml($value, $protectHtml)
-                    : static::format($value, $protectHtml);
-            }
-
-            if ($textMode) {
+            if (in_array($format, ['text', 'label', 'title', 'caps'], true)) {
                 if (!is_scalar($value)) {
                     return static::format($value, $protectHtml);
                 }
@@ -86,7 +69,17 @@ class Format {
                 return static::protectHtml($text, $protectHtml);
             }
 
-            if ($numberMask) {
+            if (!is_string($value) && !is_int($value) && !is_float($value)
+                && !($value instanceof DateTimeInterface)) {
+                return static::format($value, $protectHtml);
+            }
+
+            if (is_string($format) && preg_match(
+                '/\A(?:"([^"]*)")?(0|#,##0?)(?:\.(0+))?(?:"([^"]*)")?\z/',
+                $format,
+                $parts,
+                PREG_UNMATCHED_AS_NULL
+            ) === 1) {
                 if (!is_numeric($value) || stripos((string)$value, 'e') !== false) {
                     return static::format($value, $protectHtml);
                 }
@@ -97,15 +90,22 @@ class Format {
                     . ($parts[4] ?? '');
             }
 
-            if (is_string($value) && static::isTime($value)) {
+            if (!is_string($format) || !static::isDateFormat($format)) {
+                return is_string($value)
+                    ? static::protectHtml($value, $protectHtml)
+                    : static::format($value, $protectHtml);
+            }
+
+            if (!is_string($value)) {
+                return static::dateTime($value, $format);
+            }
+
+            if (static::isTime($value)) {
                 return static::time($value, $format);
             }
 
-            if ($value instanceof DateTimeInterface || is_numeric($value) || (is_string($value) && (
-                static::isDateString($value)
-                || static::isDateTimeString($value)
-                || str_starts_with($value, '0000-00-00')
-            ))) {
+            if (is_numeric($value) || static::isDateString($value) || static::isDateTimeString($value)
+                || str_starts_with($value, '0000-00-00')) {
                 $result = static::dateTime($value, $format);
                 return $result === $value ? static::protectHtml($result, $protectHtml) : $result;
             }

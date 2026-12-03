@@ -43,6 +43,9 @@ $expect(Format::format('tomorrow', true), Format::field('day', 'tomorrow'));
 $expect(Format::format(new DateInterval('PT5M'), true), Format::field('name', new DateInterval('PT5M')));
 $expect('', Format::field('day', '0000-00-00'));
 $expect('01234', Format::field('zip', '01234'));
+$expect('2026-12-03', Format::field('day', '2026-12-03', 'text'));
+$expect('00123', Format::field('distance', '00123', 'text'));
+$expect('1234.567', Format::field('distance', '1234.567', 'caps'));
 $expect('Venta mayoreo', Format::field('kind', 'venta_mayoreo'));
 $expect('María José', Format::field('name', 'maría josé'));
 $expect('CDMX', Format::field('initials', 'cdmx'));
@@ -65,5 +68,23 @@ $expect('<b>', Format::field('initials', '<b>', 'capss', false));
 $expect(Format::$null, Format::field('typo', null));
 $expect(Format::format(1234.567, true), Format::field('typo', 1234.567));
 $expect('CDMX', Format::field('typo', 'cdmx', 'caps'));
+
+final class FormatFieldProbe extends Format {
+    public static int $dateChecks = 0;
+
+    protected static function isDateFormat(string $format): bool {
+        ++self::$dateChecks;
+        return parent::isDateFormat($format);
+    }
+}
+
+$expect(Format::$null, FormatFieldProbe::field('day', null, 'Y'));
+$expect('2026-12-03', FormatFieldProbe::field('day', '2026-12-03', 'text'));
+$expect('01234', FormatFieldProbe::field('zip', '01234'));
+$expect('1,234.57 km', FormatFieldProbe::field('distance', '1234.567'));
+$expect(Format::format(true, true), FormatFieldProbe::field('day', true, 'Y'));
+$expect('0', (string)FormatFieldProbe::$dateChecks);
+$expect('2026', FormatFieldProbe::field('day', '2026-12-03', 'Y'));
+$expect('1', (string)FormatFieldProbe::$dateChecks);
 
 echo "Format::field() tests passed.\n";
