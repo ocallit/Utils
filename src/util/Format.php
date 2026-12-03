@@ -13,6 +13,130 @@ class Format {
     public static string $timeFormat = 'H:i';
 
 
+    /** @var array<string, string> Exact field name => display format. */
+    public static array $fieldFormats = [];
+
+    /**
+     * Format a field using the explicit format, its configured format, or format().
+     *
+     * Text modes: text, label, title, caps. Number masks use 0 or #,##0,
+     * optional fixed decimal places, and optional double-quoted affixes.
+     * Date masks use PHP directives with separators (d/M, H:i), a single
+     * directive, or a common compact mask (Ymd, Hi, His, YmdHis).
+     * Formats and their literals must be controlled by the developer.
+     *
+     * @throws InvalidArgumentException If the selected format is invalid.
+     */
+    public static function field(
+        string $fieldName,
+        mixed $value,
+        ?string $format = null,
+        bool $protectHtml = true
+    ): string {
+        $format ??= static::$fieldFormats[$fieldName] ?? null;
+        if ($format === null) {
+            return static::format($value, $protectHtml);
+        }
+
+        $textMode = in_array($format, ['text', 'label', 'title', 'caps'], true);
+        $numberMask = !$textMode && is_string($format) && preg_match(
+            '/\A(?:"([^"]*)")?(0|#,##0?)(?:\.(0+))?(?:"([^"]*)")?\z/',
+            $format,
+            $parts,
+            PREG_UNMATCHED_AS_NULL
+        ) === 1;
+
+        // A bad developer-supplied format must throw, even for a null value.
+        if (!$textMode && !$numberMask && (!is_string($format) || !static::isFieldDateFormat($format))) {
+            $name = is_string($format) ? "'$format'" : get_debug_type($format);
+            throw new InvalidArgumentException("Invalid format $name for field '$fieldName'.");
+        }
+
+        if ($value === null) {
+            return static::$null;
+        }
+
+        try {
+            if ($value instanceof Stringable) {
+                $value = (string)$value;
+            }
+
+            if ($textMode) {
+                if (!is_scalar($value)) {
+                    return static::$error;
+                }
+
+                $text = (string)$value;
+                if ($format === 'label') {
+                    $text = trim(preg_replace('/[_\s-]+/u', ' ', $text) ?? $text);
+                    $text = mb_strtoupper(mb_substr($text, 0, 1, 'UTF-8'), 'UTF-8')
+                          . mb_substr($text, 1, null, 'UTF-8');
+                }
+
+                $text = match ($format) {
+                    'title' => mb_convert_case($text, MB_CASE_TITLE, 'UTF-8'),
+                    'caps'  => mb_strtoupper($text, 'UTF-8'),
+                    default => $text,
+                };
+                return static::protectHtml($text, $protectHtml);
+            }
+
+            if ($numberMask) {
+                if (!is_scalar($value)) {
+                    return static::$error;
+                }
+
+                $text = (string)$value;
+                if (!is_numeric($text) || stripos($text, 'e') !== false) {
+                    return static::protectHtml($text, $protectHtml);
+                }
+
+                return ($parts[1] ?? '')
+                    . static::number($text, strlen($parts[3] ?? ''), $parts[2] === '0' ? '' : ',')
+                    . ($parts[4] ?? '');
+            }
+
+            if (is_string($value) && static::isTime($value)) {
+                return static::time($value, $format);
+            }
+
+            if ($value instanceof DateTimeInterface || (is_string($value) && (
+                static::isDateString($value)
+                || static::isDateTimeString($value)
+                || str_starts_with($value, '0000-00-00')
+            ))) {
+                $result = static::dateTime($value, $format);
+                return $result === $value ? static::protectHtml($result, $protectHtml) : $result;
+            }
+
+            // A number is not a Unix timestamp just because the field has a date mask.
+            return is_scalar($value)
+                ? static::protectHtml((string)$value, $protectHtml)
+                : static::$error;
+        } catch (Throwable) {
+            return is_scalar($value)
+                ? static::protectHtml((string)$value, $protectHtml)
+                : static::$error;
+        }
+    }
+
+    protected static function isFieldDateFormat(string $format): bool {
+        // Ignore escaped literals; only unescaped PHP directives select date formatting.
+        $plain = trim(preg_replace('/\\\\[^\r\n]/', ' ', $format) ?? '');
+        $tokens = 'dDjlNSwzWFmMntLoXxYyaABgGhHisuveIOPpTZcrU';
+
+        if ($plain === '' || strpbrk($plain, $tokens) === false
+            || strspn($plain, $tokens . "0123456789 /:.,+_-\t") !== strlen($plain)) {
+            return false;
+        }
+
+        // Bare words such as "capss" can be made of valid PHP directives.
+        // Only opt familiar compact formats into that ambiguous syntax.
+        return strlen($plain) === 1
+            || preg_match('/\A[A-Za-z]+\z/', $plain) !== 1
+            || in_array($plain, ['Ymd', 'ymd', 'Hi', 'His', 'YmdHis'], true);
+    }
+
     protected static array $durationUnits = [
       'year'   => 'a',
       'month'  => 'mes',
