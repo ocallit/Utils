@@ -21,8 +21,8 @@ class Format {
      *
      * Text modes: text, label, title, caps. Number masks use 0 or #,##0,
      * optional fixed decimal places, and optional double-quoted affixes.
-     * Date masks use PHP directives with separators (d/M, H:i), a single
-     * directive, or a common compact mask (Ymd, Hi, His, YmdHis).
+     * Date masks use PHP's DateTimeInterface::format() syntax and must
+     * contain at least one unescaped date or time directive.
      * Formats and their literals must be controlled by the developer.
      *
      * Unknown formats leave string values unchanged, subject to HTML protection.
@@ -49,7 +49,7 @@ class Format {
         ) === 1;
 
         $dateMask = !$textMode && !$numberMask && is_string($format)
-            && static::isFieldDateFormat($format);
+            && static::isDateFormat($format);
 
         if ($value === null) {
             return static::$null;
@@ -118,21 +118,19 @@ class Format {
         }
     }
 
-    protected static function isFieldDateFormat(string $format): bool {
-        // Ignore escaped literals; only unescaped PHP directives select date formatting.
-        $plain = trim(preg_replace('/\\\\[^\r\n]/', ' ', $format) ?? '');
+    protected static function isDateFormat(string $format): bool {
         $tokens = 'dDjlNSwzWFmMntLoXxYyaABgGhHisuveIOPpTZcrU';
 
-        if ($plain === '' || strpbrk($plain, $tokens) === false
-            || strspn($plain, $tokens . "0123456789 /:.,+_-\t") !== strlen($plain)) {
-            return false;
+        for ($i = 0, $length = strlen($format); $i < $length; ++$i) {
+            $char = $format[$i];
+            if ($char === '\\') {
+                ++$i; // PHP treats the next character as a literal.
+            } elseif (str_contains($tokens, $char)) {
+                return true;
+            }
         }
 
-        // Bare words such as "capss" can be made of valid PHP directives.
-        // Only opt familiar compact formats into that ambiguous syntax.
-        return strlen($plain) === 1
-            || preg_match('/\A[A-Za-z]+\z/', $plain) !== 1
-            || in_array($plain, ['Ymd', 'ymd', 'Hi', 'His', 'YmdHis'], true);
+        return false;
     }
 
     protected static array $durationUnits = [

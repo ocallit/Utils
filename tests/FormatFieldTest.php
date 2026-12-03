@@ -28,6 +28,11 @@ $expect('123,456,789,012,345,678,901,234,567,890.13 km',
     Format::field('distance', '123456789012345678901234567890.125'));
 $expect('03/12/2026', Format::field('day', '2026-12-03'));
 $expect('20261203', Format::field('day', new DateTimeImmutable('2026-12-03'), 'Ymd'));
+$expect('Q 2026💠12|03 K', Format::field('day', '2026-12-03', 'Q Y💠m|d K'));
+$expect('Year 2026', Format::field('day', '2026-12-03', '\Y\e\a\r Y'));
+$expect('1234.567', Format::field('day', '1234.567', '\Y | \m | \d'));
+$expect('\2026', Format::field('day', '2026-12-03', '\\\\Y'));
+$expect('1234.567', Format::field('day', '1234.567', '25'));
 $expect('14:37', Format::field('clock', '14:37:59'));
 $expect('01/01/1970', Format::field('day', 0));
 $expect('01/01/1970', Format::field('day', '1234'));
@@ -48,12 +53,12 @@ $expect('<b>1.25</b>', Format::field('distance', '1.25', '"<b>"0.00"</b>"'));
 $expect(Format::format('2026-12-03', true), Format::field('unconfigured', '2026-12-03'));
 $expect(Format::$null, Format::field('distance', null));
 
-Format::$fieldFormats['typo'] = 'cpas';
+Format::$fieldFormats['typo'] = 'QKJ';
 $expect('cdmx', Format::field('initials', 'cdmx', 'capss'));
 $expect('1234.567', Format::field('typo', '1234.567'));
-$expect('2026-12-03', Format::field('initials', '2026-12-03', 'cap'));
+$expect(Format::dateTime('2026-12-03', 'cap'), Format::field('initials', '2026-12-03', 'cap'));
 $expect('  abc  ', Format::field('initials', '  abc  ', 'capss'));
-$expect('1234', Format::field('distance', '1234', '#,##0.xx'));
+$expect('1234', Format::field('distance', '1234', '#,##0.qq'));
 $expect('1234', Format::field('unknown', '1234', ''));
 $expect('&lt;b>', Format::field('initials', '<b>', 'capss'));
 $expect('<b>', Format::field('initials', '<b>', 'capss', false));
