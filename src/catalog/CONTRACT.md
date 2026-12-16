@@ -1,0 +1,231 @@
+# Catalog dialog – contract
+
+A reusable dialog to manage any catalog (a table with an id and a name) from any page.
+Vanilla HTML / CSS / JS, native `<dialog>`, no storage, no dependencies.
+
+**Principle:** the server owns the truth. The page only says *which* catalog and *what it needs*
+(read-only or read-write). Every write goes to the server first; the dialog changes only after the
+server says yes, and then it repaints **only the row that changed** (no list is sent back).
+
+Files: `catalog-dialog.js`, `catalog-dialog.css` (ship these) · `mock-api.js`, `index.html` (demo only, delete in production).
+
+---
+
+## 1. Using it on a page
+
+```html
+<link rel="stylesheet" href="catalog-dialog.css">
+<script src="catalog-dialog.js"></script>
+
+<button data-catalog="./api/tag" data-mode="R/W">Tags</button>                         <!-- editor -->
+<button data-catalog="./api/tag" data-mode="R/O">Tags</button>                         <!-- viewer -->
+<button data-catalog="./api/tag" data-mode="R/W" data-reorder="off">Tags</button>      <!-- no reordering -->
+```
+
+| Attribute | Required | Meaning |
+|---|---|---|
+| `data-catalog` | yes | Endpoint of the catalog, e.g. `./api/tag` |
+| `data-mode` | no | `R/W` or `R/O` = what *this page* needs. Default `R/O`. |
+| `data-reorder` | no | `off`, `no`, `false` or `0` removes drag handle, ▲▼ and the `reorder` action. Default on. |
+
+Same thing from JavaScript:
+
+```js
+new CatalogDialog({ api: './api/tag', mode: 'R/W', reorder: true, timeoutMs: 15000,
+                    onChange: action => {} }).open();
+```
+
+Optional page event, fired **after** the server accepted a write (nothing needs it to work):
+
+```js
+document.addEventListener('catalogchange', e => e.detail);   // { api: './api/tag', action: 'insert' }
+```
+
+The script exposes a single global, `CatalogDialog`. All CSS is scoped to `.cd` / `.cd-msg`.
+
+---
+
+## 2. Transport
+
+- One endpoint per catalog. The server dispatches on the query parameter: `POST <api>?action=<list|insert|update|delete|reorder>`
+- **Every** action is a POST (never cached), `Content-Type: application/json`, same-origin cookies.
+- 15 s timeout per request (a hung request never locks the dialog).
+- HTTP status other than 2xx, a network error, or a timeout → the user sees *"Could not reach the server (…). Nothing was changed."* and the dialog stays as it was.
+
+### Success / refusal reply (all write actions)
+
+```jsonc
+{ "result": true }                                   // done
+{ "result": false, "message": "why not" }            // nothing done; message is shown to the user
+```
+
+A bare `true` is also accepted as success. A refusal without `message` shows *"The server refused this action."*
+After a refusal the dialog is **not** modified; the user reopens it to resync.
+
+---
+
+## 3. `list`
+
+**Request** `POST ./api/tag?action=list`
+
+```json
+{ "mode": "R/W" }
+```
+
+**Reply**
+
+```jsonc
+{
+  "permission": "R/W",                  // effective: "R/W" only if the page asked R/W AND the user may write.
+                                        // Anything other than exactly "R/W" is treated as read-only.
+  "meta": { /* section 4: the schema, owned by the server */ },
+  "tag": [                              // key = meta.listKey; rows in display order
+    { "tag_id": 7, "tag": "urgent", "active": true, "css": "red",
+      "since": "2025-11-03T09:12:00Z", "used": 12, "version": 3 }
+  ]
+}
+```
+
+The dialog calls `list` **once per open** (and re-reads meta and permission each time). Never after a write.
+If `meta`, one of its three required keys, or the list array is missing the user sees *"The tags list could not be loaded (unexpected reply)."*
+
+---
+
+## 4. `meta` – single source of truth for the schema
+
+| Key | Required | Default | Meaning |
+|---|---|---|---|
+| `idField` | **yes** | | Name of the id column in rows and requests, e.g. `tag_id` |
+| `nameField` | **yes** | | Name of the name column, e.g. `tag` |
+| `listKey` | **yes** | | Key holding the array in the list reply, e.g. `tag` |
+| `itemLabel` | no | `item` | Singular noun for texts ("New tag", "Search tags…") |
+| `itemLabelPlural` | no | `itemLabel + "s"` | Plural noun ("categories") |
+| `title` | no | `Catalog` | Dialog title |
+| `maxLength` | no | `100` | Max name length (add and rename inputs) |
+| `versionField` | no | none | Enables optimistic locking, see section 6 |
+| `fields` | no | `[]` | Extra per-row fields, see section 5 |
+
+Each reply **fully replaces** the previous meta (a field the server stops sending disappears).
+
+---
+
+## 5. `meta.fields` – optional extra fields
+
+A catalog may have **none, one or any combination**. Each entry:
+
+| Property | Applies to | Meaning |
+|---|---|---|
+| `key` | all | Row property name. Must match `^[A-Za-z_][\w-]*$`. |
+| `type` | all | `bool` · `select` · `text` · `date` · `datetime` · `number` |
+| `label` | all | Display label (default: the key) |
+| `editable` | `bool`, `select` | `true` = control in the row. Ignored for other types (they are read-only). |
+| `filter` | `bool` | `true` = adds an *All / <label> / Not <label>* dropdown next to the search |
+| `options` | `select` (required) | `[ { "value": "red", "label": "Red", "icon": "🔴" } ]` – `icon` is optional and is shown before the name |
+
+How each combination behaves:
+
+| Declared as | In the dialog |
+|---|---|
+| `bool`, `editable:true` | Checkbox in the row (the usual `active` flag) |
+| `select`, `editable:true` | Dropdown in the row; the selected option's `icon` shows before the name |
+| anything else (`since`, `count`, `used`, `created_by`, …) | **Read-only**: shown in the status bar when the row is selected, e.g. `bug · Registered: Dec 19, 2025 · Used by: 7` |
+
+Rules:
+- Entries with an invalid `key`, unknown `type`, or a `select` without `options` are ignored.
+- The status bar for details appears only if the catalog has at least one read-only field; otherwise it is hidden.
+- A row selects on click, or when anything in it gets keyboard focus.
+- Dates: ISO 8601 from the server, shown in the user's locale. A plain `YYYY-MM-DD` is treated as a calendar date (no timezone shift). Numbers are locale-formatted. Missing/empty values are skipped.
+- Every field value is also set on the row as `data-<key>` (e.g. `li[data-active="false"]`, `li[data-css="red"]`) so you can style rows by value. Inactive rows are already muted/italic.
+- View-only dialog: editable fields are shown as **disabled** controls.
+- With a `filter:true` field: editors start on **All**, viewers (R/O) start on the first state (**Active**).
+- A select value that is not among its `options` shows a disabled "—".
+
+---
+
+## 6. Writes
+
+All bodies are JSON. `[idField]`, `[nameField]`, `[versionField]` stand for the names given in `meta`.
+
+### `insert`
+```jsonc
+// request
+{ "tag": "new name" }
+// reply
+{ "result": true, "id": 12,
+  "position": 4,                                         // optional, 1-based; default = last
+  "row": { "active": true, "since": "2026-12-16T10:00:00Z", "used": 0, "version": 1 } }   // optional, server-controlled values
+```
+- `id` is **required**. Without it the dialog does one fallback reload.
+- New items are created **active** by the server; the client never sends `active` on insert. Return the defaults in `row`.
+
+### `update` – only what changed
+```jsonc
+{ "tag_id": 7, "tag": "renamed", "version": 3 }        // rename
+{ "tag_id": 7, "active": false,  "version": 3 }        // toggle a flag
+{ "tag_id": 7, "css": "blue",    "version": 3 }        // dropdown
+// reply
+{ "result": true, "row": { "version": 4 } }            // row optional: values to merge (new version, updated dates…)
+```
+
+### `delete`
+```jsonc
+{ "tag_id": 7, "version": 3 }
+```
+The user confirms in a dialog first. Typical refusal: `"“bug” is used by 7 records and cannot be deleted. Deactivate it instead."`
+
+### `reorder` – all rows
+```jsonc
+{ "order": [ { "tag_id": 7, "position": 1 }, { "tag_id": 3, "position": 2 } ] }
+```
+- Sent for ▲▼ and drag-and-drop; always lists **every** row, positions 1-based.
+- Not available (not sent) when `data-reorder="off"`, when the dialog is read-only, or while a search/filter is active.
+
+### Optimistic locking (`meta.versionField`, optional)
+If set, the row's current version is sent with every `update` and `delete`. The server must refuse when it is stale, e.g.
+`"“docs” was changed by someone else in the meantime. Reopen the dialog to see the latest."`, and return the new version in `row` on success. The dialog then reverts the control that was touched.
+Without `versionField` the server decides staleness by its own means.
+
+### `row` merge
+Any successful reply may carry `row: { key: value, … }`; those values are merged into the row (that is how `version`, `since` and defaults arrive without a reload).
+
+---
+
+## 7. What the client checks vs. what the server must
+
+Client (courtesy only, saves a round-trip): empty name; duplicate name (case-insensitive) on add/rename → message dialog, no request.
+
+**Server (authoritative, always):**
+- Permission of the **user** on every write. The page's `mode` is only UI intent; it is not a security control.
+- Uniqueness, length, reserved words, business rules.
+- Stale writes (version) and out-of-date reorders (the id set must equal the current set).
+- Prepared statements; table and column names hard-coded per endpoint, never taken from the request; ignore unknown keys.
+- CSRF protection for cookie sessions (`SameSite` cookies and/or `Origin` check or token).
+- Return plain data only – the client renders everything with `textContent` (no HTML is ever interpreted).
+
+---
+
+## 8. User experience summary
+
+| Area | Behavior |
+|---|---|
+| Layout | Search (and optional filter) on top · list · details bar · pinned *+ New tag* strip · Close |
+| Add | Type, Enter or Add. The new row appears in place (last, or at `position`), is scrolled into view, and the input keeps focus. |
+| Rename | ✎ button or double-click the name; Enter saves, Esc cancels |
+| Delete | 🗑 with a confirmation; refusals come from the server |
+| Search | Live, ignores case and accents, name only. Esc clears it. Reordering is locked while any filter is active. |
+| After a write | No reload and no repaint of other rows. Scroll position is kept; focus returns to the row you used. |
+| Messages | Server refusals and connection errors appear in a second dialog |
+| Window | Draggable by the header, resizable from the bottom-right corner (kept on screen, remembered while the page stays open) |
+| Host page | Frozen while open (only the dialog scrolls), no layout shift, no leaked CSS/globals |
+| Devices | Desktop-first. Touch devices get 44 px targets and always-visible row buttons; drag-and-drop is mouse-only (use ▲▼) |
+
+---
+
+## 9. Out of scope (needs a different widget)
+
+Anything that needs a real form: long text, selects bound to other tables, colors, parent/child hierarchy, translations,
+cross-field validation, merge flows. Reuse the plumbing (transport, `meta`, permissions, `{result,message}`), not this list UI.
+
+## 10. Browser support
+
+Modern evergreen browsers (2022+): needs `<dialog>`, `inert`, `AbortSignal.timeout`, CSS `resize`. Verified in Chromium only.

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catalog dialog demo</title>
+<link rel="stylesheet" href="catalog-dialog.css">
+<style>
+  body { font: 16px/1.4 system-ui, sans-serif; margin: 2rem; }
+  button.demo { padding: .5rem 1rem; margin-right: .5rem; font: inherit; cursor: pointer; }
+</style>
+</head>
+<body>
+  <h1>Catalog dialog</h1>
+  <p>
+    <button class="demo" data-catalog="./api/tag" data-mode="R/W">Tags – tags page (asks R/W, user can write)</button>
+    <button class="demo" data-catalog="./api/tag" data-mode="R/O">Tags – article page (asks R/O)</button>
+    <button class="demo" data-catalog="./api/tag" data-mode="R/W" data-reorder="off">Tags – no reordering</button>
+    <button class="demo" data-catalog="./api/category" data-mode="R/W">Categories (asks R/W, user cannot)</button>
+  </p>
+  <p>Server rules in the mock: <code>admin</code> is reserved, tags that are in use (<code>urgent</code>, <code>bug</code>, <code>feature</code>) cannot be deleted, <code>boom</code> returns HTTP 500, duplicates are refused.</p>
+
+  <script src="catalog-dialog.js"></script>
+  <script src="mock-api.js"></script> <!-- remove this line to use the real ./api/* -->
+</body>
+</html>
