@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Category dialog demo</title>
+<link rel="stylesheet" href="category-dialog.css">
+<style>
+  body { font: 16px/1.4 system-ui, sans-serif; margin: 2rem; }
+  button.demo { padding: .5rem 1rem; margin-right: .5rem; font: inherit; cursor: pointer; }
+</style>
+</head>
+<body>
+  <h1>Category dialog</h1>
+  <p>
+    <button class="demo" data-category="./api/category" data-mode="R/W">Categories – edit</button>
+    <button class="demo" data-category="./api/category" data-mode="R/O">Categories – view only</button>
+    <button class="demo" data-category="./api/restricted" data-mode="R/W">Categories – server denies writes</button>
+  </p>
+  <p>Use Edit to change a category’s parent. Categories can have nested children. Changes live in memory until this page is reloaded. Deleting a category moves its direct children to the root, as in the database.</p>
+  <script src="category-dialog.js"></script>
+  <script src="mock-api.js"></script> <!-- remove this line to use the real API -->
+</body>
+</html>

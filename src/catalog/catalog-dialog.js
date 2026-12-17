@@ -3,7 +3,7 @@
   /* =====================================================================
    * CatalogDialog – generic CRUD dialog for any catalog (id + name table). V2
    * Vanilla JS, native <dialog>. No storage. All truth lives on the server:
-   * every write is sent first; the UI only changes by reloading the list.
+   * every write is sent first; the UI changes only after the server accepts it.
    *
    * USAGE (per page; the server owns the schema, the page only says what it needs)
    *   new CatalogDialog({ api: './api/tag', mode: 'R/W' }).open();       // or mode: 'R/O'
@@ -32,6 +32,7 @@
    *     { key:'since',  type:'date',   label:'Registered' },                           // read-only => status bar when the row is selected
    *     { key:'used',   type:'number', label:'Used by' } ]                             // types: bool select text date datetime number
    *   meta.versionField = 'version'   // optional optimistic locking: sent back on update/delete; server refuses if stale
+   *   Field keys must start with a letter or underscore and contain only letters, digits, or underscores.
    *   Each row's values sit next to the id and name, and also become data-<key> attributes on the row for CSS.
    *   update body: { [idField]: 7, <only what changed>, [versionField]: 3 }   e.g. { tag_id: 7, active: false, version: 3 }
    *          e.g. { permission:'R/W', meta:{...}, tag:[ {tag_id:7, tag:'urgent'} ] }
@@ -85,7 +86,16 @@
     showModal(dlg) {
       dlg.showModal();                                                   // throws if already open => no lock taken
       CatalogDialog.lockPage();
-      dlg.addEventListener('close', CatalogDialog.unlockPage, { once: true });
+      this.modalLocks.add(dlg);
+      this.on(dlg, 'close', () => this.unlockModal(dlg), { once: true });
+    }
+
+    unlockModal(dlg) {
+      if (this.modalLocks.delete(dlg)) CatalogDialog.unlockPage();
+    }
+
+    on(target, type, listener, options = {}) {
+      target.addEventListener(type, listener, { ...options, signal: this.listeners.signal });
     }
 
     /**
@@ -93,13 +103,19 @@
      * @param {string}   options.api        base url, e.g. './api/tag'
      * @param {string}   [options.mode]     'R/W' or 'R/O' = what this page needs (default 'R/O')
      * @param {boolean}  [options.reorder]  false hides the drag handle and ▲▼ (default true)
-     * @param {number}   [options.timeoutMs] per-request timeout (default 15000)
+     * @param {number}   [options.timeoutMs] list request timeout (default 15000)
      * @param {function} [options.onChange] called after the server accepted a write
      * Schema (idField, nameField, listKey, labels) comes from the server in the list reply `meta`.
      */
     constructor(options) {
       this.o = Object.assign({ mode: 'R/O', timeoutMs: 15000 }, options);
+      this.o.mode = this.o.mode === 'R/W' ? 'R/W' : 'R/O';
       this.o.reorder = this.o.reorder !== false;                         // default: reordering on
+      this.listeners = new AbortController();
+      this.modalLocks = new Set();
+      this.destroyed = false;
+      this.started = false;
+      this.resolveMessage = null;
       this.meta = { ...META_DEFAULTS };                                  // replaced by the server's meta on every load
       this.uid = `cd-${++CatalogDialog.count}`;
       this.items = [];            // [{ id, name }] exactly as last received from the server
@@ -118,6 +134,8 @@
 
     /** Reordering needs write access AND the page not turning it off. */
     get canReorder() { return this.canWrite && this.o.reorder; }
+
+    get active() { return !this.destroyed && this.dlg.open; }
 
     /* ================= pure deciders (no I/O) ================= */
 
@@ -143,7 +161,7 @@
     /** Valid fields only; `inRow` = editable bool/select (a control in the row), the rest are read-only info. */
     static normalizeFields(list) {
       return (Array.isArray(list) ? list : [])
-          .filter(f => f && typeof f.key === 'string' && /^[A-Za-z_][\w-]*$/.test(f.key) && FIELD_TYPES.includes(f.type) && (f.type !== 'select' || Array.isArray(f.options)))
+          .filter(f => f && typeof f.key === 'string' && /^[A-Za-z_]\w*$/.test(f.key) && FIELD_TYPES.includes(f.type) && (f.type !== 'select' || Array.isArray(f.options)))
           .map(f => ({ ...f, label: f.label || f.key, inRow: Boolean(f.editable) && (f.type === 'bool' || f.type === 'select') }));
     }
 
@@ -152,7 +170,18 @@
       if (v === null || v === undefined || v === '') return '';
       if (f.type === 'bool') return v ? 'Yes' : 'No';
       if (f.type === 'select') { const o = f.options.find(x => String(x.value) === String(v)); return o ? o.label : String(v); }
-      if (f.type === 'number') return Number(v).toLocaleString();
+      if (f.type === 'number') {
+        const text = String(v);
+        const match = /^([+-]?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(text);
+        if (!match) return text;
+        const exponent = Number(match[4] || 0);
+        if (Math.abs(exponent) > 1000) return text;
+        const digits = match[2] + (match[3] || '');
+        const point = match[2].length + exponent;
+        const whole = point <= 0 ? '0' : digits.slice(0, point).padEnd(point, '0');
+        const fraction = point < 0 ? '0'.repeat(-point) + digits : digits.slice(point);
+        return match[1] + whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (fraction ? `.${fraction}` : '');
+      }
       if (f.type === 'date' || f.type === 'datetime') {
         const d = new Date(v);
         if (Number.isNaN(d.getTime())) return String(v);
@@ -237,6 +266,7 @@
       );
 
       document.body.append(this.dlg, this.msgDlg);
+      this.on(this.dlg, 'close', () => this.destroy(), { once: true });
       this.applyMeta();
       this.bind();
       this.bindMove();
@@ -274,42 +304,44 @@
         return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
       };
       let pressedOutside = false;
-      this.dlg.addEventListener('pointerdown', e => { pressedOutside = e.target === this.dlg && isOutside(e); });
-      this.dlg.addEventListener('click', e => {
-        if (e.target === this.dlg) return pressedOutside && isOutside(e) ? this.dlg.close() : undefined;
+      this.on(this.dlg, 'pointerdown', e => { pressedOutside = e.target === this.dlg && isOutside(e); });
+      this.on(this.dlg, 'click', e => {
+        if (e.target === this.dlg) return pressedOutside && isOutside(e) ? this.destroy() : undefined;
         const rowEl = e.target.closest('li[data-id]');
         if (rowEl && !this.busy) this.select(rowEl.dataset.id);          // click selects: details go to the status bar
         const btn = e.target.closest('[data-act]');
-        if (!btn || this.busy) return;
-        if (btn.dataset.act === 'close') return this.dlg.close();
+        if (!btn) return;
+        if (btn.dataset.act === 'close') return this.destroy();
+        if (this.busy) return;
         const row = btn.closest('li');
         if (row) this.rowAction(btn.dataset.act, row.dataset.id);
       });
 
-      this.elList.addEventListener('dblclick', e => {
+      this.on(this.elList, 'dblclick', e => {
         const name = e.target.closest('.cd-name');
         if (name && this.canWrite && !this.busy) this.rowAction('edit', name.closest('li').dataset.id);
       });
-      this.elAdd.addEventListener('submit', e => { e.preventDefault(); this.add(); });
-      this.elSearch.addEventListener('input', () => this.setFilter(this.elSearch.value));
-      this.elFilter.addEventListener('change', () => { this.boolFilter = this.elFilter.value; this.render(); });
-      this.elList.addEventListener('focusin', e => {                     // keyboard users select by focusing anything in the row
+      this.on(this.elAdd, 'submit', e => { e.preventDefault(); this.add(); });
+      this.on(this.elSearch, 'input', () => this.setFilter(this.elSearch.value));
+      this.on(this.elFilter, 'change', () => { this.boolFilter = this.elFilter.value; this.render(); });
+      this.on(this.elList, 'focusin', e => {                     // keyboard users select by focusing anything in the row
         const rowEl = e.target.closest('li[data-id]');
         if (rowEl) this.select(rowEl.dataset.id);
       });
-      this.elList.addEventListener('change', e => {                      // checkbox / dropdown in a row
+      this.on(this.elList, 'change', e => {                      // checkbox / dropdown in a row
         const control = e.target.closest('[data-field]');
         if (!control || this.busy) return;
         this.setField(control.closest('li').dataset.id, control.dataset.field, control.type === 'checkbox' ? control.checked : control.value);
       });
 
-      this.elList.addEventListener('keydown', e => {
+      this.on(this.elList, 'keydown', e => {
         if (e.key === 'Enter' && e.target.matches('.cd-edit')) { e.preventDefault(); this.rowAction('save', e.target.closest('li').dataset.id); }
       });
 
       // Esc while editing cancels the edit instead of closing the dialog
       // Esc inside a non-empty search clears the search instead of closing
-      this.dlg.addEventListener('cancel', e => {
+      this.on(this.dlg, 'cancel', e => {
+        if (this.busy) { e.preventDefault(); this.destroy(); return; }
         if (this.editingId !== null) {
           e.preventDefault();
           const item = this.items.find(it => String(it.id) === this.editingId);
@@ -317,11 +349,13 @@
           if (item) { this.paintRow(item); this.focusRow(item.id, 'edit'); }
           return;
         }
-        if (document.activeElement === this.elSearch && this.filter) { e.preventDefault(); this.setFilter(''); }
+        if (document.activeElement === this.elSearch && this.filter) { e.preventDefault(); this.setFilter(''); return; }
+        e.preventDefault();
+        this.destroy();
       });
 
       // drag & drop reorder
-      this.elList.addEventListener('dragstart', e => {
+      this.on(this.elList, 'dragstart', e => {
         const row = e.target.closest('li');
         if (!row || !this.canReorder || this.busy || this.editingId !== null || this.isFiltered()) return e.preventDefault();
         this.dragId = row.dataset.id;
@@ -329,7 +363,7 @@
         e.dataTransfer.setData('text/plain', this.dragId);              // Firefox needs data
         row.classList.add('cd-dragging');
       });
-      this.elList.addEventListener('dragover', e => {
+      this.on(this.elList, 'dragover', e => {
         if (this.dragId === null) return;
         const row = e.target.closest('li');
         if (!row) return;
@@ -337,7 +371,7 @@
         this.clearMarks();
         row.classList.add(this.isAfter(e, row) ? 'cd-after' : 'cd-before');
       });
-      this.elList.addEventListener('drop', e => {
+      this.on(this.elList, 'drop', e => {
         const row = e.target.closest('li');
         if (this.dragId === null || !row) return;
         e.preventDefault();
@@ -346,7 +380,7 @@
         this.endDrag();
         if (next) this.commitMove(fromId, next);
       });
-      this.elList.addEventListener('dragend', () => this.endDrag());
+      this.on(this.elList, 'dragend', () => this.endDrag());
     }
 
     /* ================= move (drag the header) ================= */
@@ -370,7 +404,7 @@
 
     bindMove() {
       const head = this.dlg.querySelector('.cd-head');
-      head.addEventListener('pointerdown', e => {
+      this.on(head, 'pointerdown', e => {
         if (e.button !== 0 || e.target.closest('button')) return;
         this.place();
         const dx = e.clientX - this.dlg.offsetLeft;
@@ -378,18 +412,32 @@
         const move = ev => this.moveTo(ev.clientX - dx, ev.clientY - dy);
         const stop = () => ['pointermove', 'pointerup', 'pointercancel'].forEach((t, i) => head.removeEventListener(t, i ? stop : move));
         head.setPointerCapture(e.pointerId);
-        head.addEventListener('pointermove', move);
-        head.addEventListener('pointerup', stop);
-        head.addEventListener('pointercancel', stop);
+        this.on(head, 'pointermove', move);
+        this.on(head, 'pointerup', stop);
+        this.on(head, 'pointercancel', stop);
         e.preventDefault();                                              // no text selection while dragging
       });
-      window.addEventListener('resize', () => { if (this.dlg.open) this.place(); });
+      this.on(window, 'resize', () => { if (this.dlg.open) this.place(); });
     }
 
     /* ================= public API ================= */
 
+    /** Remove this one-use dialog and its listeners; in-flight writes continue. */
+    destroy() {
+      if (this.destroyed) return;
+      this.destroyed = true;
+      if (this.dlg.open) this.dlg.close();
+      if (this.msgDlg.open) this.msgDlg.close();
+      if (this.resolveMessage) { this.resolveMessage(false); this.resolveMessage = null; }
+      this.listeners.abort();
+      for (const dlg of this.modalLocks) this.unlockModal(dlg);
+      this.dlg.remove();
+      this.msgDlg.remove();
+    }
+
     async open() {
-      if (this.dlg.open) return;
+      if (this.started || this.destroyed) return;
+      this.started = true;
       this.loaded = false;
       this.editingId = null;
       this.elInput.value = '';
@@ -399,29 +447,28 @@
       this.place();
       try {
         await this.load();
+        if (!this.active) return;
         this.render();
         this.elSearch.focus();
       } catch (err) {
-        this.dlg.close();
-        await this.notify(`The ${this.meta.itemLabelPlural || this.meta.itemLabel} list could not be loaded (${err.message}).`, 'Connection error');
+        console.error('CatalogDialog: failed to load the list', err);
+        if (!this.active) return;
+        const message = err.name === 'TimeoutError' ? 'request timed out' : err.message;
+        await this.notify(`The ${this.meta.itemLabelPlural || this.meta.itemLabel} list could not be loaded (${message}).`, 'Connection error');
+        this.destroy();
       }
     }
 
     /* ================= server I/O ================= */
 
     async request(action, body) {
-      let res;
-      try {
-        res = await fetch(`${this.o.api}?action=${encodeURIComponent(action)}`, {
-          method: 'POST',                                                // POST => never cached
-          credentials: 'same-origin',
-          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-          body: JSON.stringify(body || {}),
-          signal: AbortSignal.timeout(this.o.timeoutMs)                  // a hung request can never lock the dialog
-        });
-      } catch (err) {
-        throw err.name === 'TimeoutError' ? new Error('request timed out') : err;
-      }
+      const res = await fetch(`${this.o.api}?action=${encodeURIComponent(action)}`, {
+        method: 'POST',                                                // POST => never cached
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify(body || {}),
+        ...(action === 'list' ? { signal: AbortSignal.timeout(this.o.timeoutMs) } : {})
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     }
@@ -429,6 +476,7 @@
     /** Replace local state with the server's. Does not render. */
     async load() {
       const reply = await this.request('list', { mode: this.o.mode === 'R/W' ? 'R/W' : 'R/O' });
+      if (!this.active) return;
       const meta = reply && reply.meta;
       const hasMeta = meta && ['idField', 'nameField', 'listKey'].every(k => typeof meta[k] === 'string' && meta[k] !== '');
       const rows = hasMeta && reply[meta.listKey];
@@ -450,7 +498,7 @@
      *  On OK, `apply(reply)` paints ONLY what changed (no list is ever sent back or rebuilt).
      *  `busy` only spans the network call (released in finally); messages are shown after. */
     async execute(action, body, apply) {
-      if (this.busy) return false;
+      if (this.busy || !this.active) return false;
       this.setBusy(true);
       let reply = null;
       let problem = null;                                                // { title, text } to show once idle
@@ -460,14 +508,22 @@
         if (verdict.code === 'OK') reply = res === true ? {} : res;
         else problem = { title: 'Not allowed', text: verdict.reason };
       } catch (err) {
-        problem = { title: 'Connection error', text: `Could not reach the server (${err.message}). Nothing was changed.` };
+        console.error(`CatalogDialog: ${action} request failed`, err);
+        problem = { title: 'Connection error', text: `The write result is unknown (${err.message}). Refresh the list before retrying.` };
       } finally {
-        this.setBusy(false);
+        if (this.active) this.setBusy(false);
       }
-      if (!reply) { await this.notify(problem.text, problem.title); return false; }
-      await apply(reply);
-      if (typeof this.o.onChange === 'function') this.o.onChange(action);
-      this.dlg.dispatchEvent(new CustomEvent('catalogchange', { bubbles: true, detail: { api: this.o.api, action } }));
+      if (!reply) {
+        document.dispatchEvent(new CustomEvent('catalogerror', { detail: { api: this.o.api, action, message: problem.text } }));
+        if (this.active) await this.notify(problem.text, problem.title);
+        return false;
+      }
+      try {
+        if (this.active) await apply(reply);
+      } finally {
+        document.dispatchEvent(new CustomEvent('catalogchange', { detail: { api: this.o.api, action } }));
+        if (typeof this.o.onChange === 'function') this.o.onChange(action);
+      }
       return true;
     }
 
@@ -486,8 +542,12 @@
       if (verdict.code !== 'OK') { await this.notify(verdict.reason, 'Cannot add'); return this.elInput.focus(); }
       const done = await this.execute('insert', this.payload('insert', { name }), async reply => {
         if (reply.id === undefined || reply.id === null) {              // no id => cannot paint a usable row: one fallback reload
-          try { await this.load(); this.render(); }
-          catch (err) { await this.notify(`Done, but the list could not be refreshed (${err.message}). Please reopen this dialog.`, 'Connection error'); }
+          try { await this.load(); if (this.active) this.render(); }
+          catch (err) {
+            console.error('CatalogDialog: failed to refresh the list after insert', err);
+            const message = err.name === 'TimeoutError' ? 'request timed out' : err.message;
+            if (this.active) await this.notify(`Done, but the list could not be refreshed (${message}). Please reopen this dialog.`, 'Connection error');
+          }
           return;
         }
         const item = { id: reply.id, name, f: {} };
@@ -498,6 +558,7 @@
         else this.clearFilters();                                        // hidden by the filters => show everything
         this.focusRow(item.id);
       });
+      if (!this.active) return;
       if (done) this.elInput.value = '';
       this.elInput.focus();
     }
@@ -528,12 +589,13 @@
           this.editingId = null;
           this.paintRow(item);
         });
+        if (!this.active) return;
         if (saved) this.focusRow(id, 'edit'); else this.focusEdit();
         return;
       }
 
       if (act === 'delete') {
-        if (!(await this.confirm(`Delete “${item.name}”?`, 'Delete'))) return;
+        if (!(await this.confirm(`Delete “${item.name}”?`, 'Delete')) || !this.active) return;
         const shownAt = this.visibleItems().indexOf(item);
         const deleted = await this.execute('delete', this.payload('delete', { item }), () => {
           this.items.splice(this.items.indexOf(item), 1);
@@ -541,7 +603,7 @@
           this.elList.querySelector(`li[data-id="${CSS.escape(id)}"]`)?.remove();
           this.syncList();
         });
-        if (!deleted) return;
+        if (!deleted || !this.active) return;
         const shown = this.visibleItems();
         const near = shown[Math.min(shownAt, shown.length - 1)];         // the row that took its place
         if (near) this.focusRow(near.id, 'edit'); else this.elInput.focus();
@@ -552,7 +614,7 @@
         const target = this.items[idx + (act === 'up' ? -1 : 1)];
         if (!target) return;
         const next = this.moved(id, String(target.id), act === 'down');
-        if (next && await this.commitMove(id, next)) this.focusRow(id, act, act === 'up' ? 'down' : 'up', 'edit');
+        if (next && await this.commitMove(id, next) && this.active) this.focusRow(id, act, act === 'up' ? 'down' : 'up', 'edit');
       }
     }
 
@@ -568,6 +630,7 @@
         this.mergeRow(item, reply);
         this.paintRow(item);
       });
+      if (!this.active) return;
       if (!done) this.paintRow(item);                                    // refused: put the control back as it was
       this.focusRow(id, `[data-field="${key}"]`);
     }
@@ -598,11 +661,16 @@
 
     showMessage(title, message, isConfirm) {
       return new Promise(resolve => {
+        if (!this.active) return resolve(false);
+        this.resolveMessage = resolve;
         this.msgTitle.textContent = title;
         this.msgText.textContent = message;
         this.msgCancel.hidden = !isConfirm;
         this.msgDlg.returnValue = '';
-        this.msgDlg.addEventListener('close', () => resolve(this.msgDlg.returnValue === 'ok'), { once: true });
+        this.on(this.msgDlg, 'close', () => {
+          this.resolveMessage = null;
+          resolve(this.msgDlg.returnValue === 'ok');
+        }, { once: true });
         this.showModal(this.msgDlg);
         (isConfirm ? this.msgCancel : this.msgOk).focus();               // safe default for destructive confirm
       });
@@ -779,13 +847,13 @@
     }
   }
 
-  /* Auto-wire: <button data-catalog="./api/tag" data-mode="R/W">. One lazy instance per button. */
+  /* Auto-wire: each click creates a one-use instance. */
   document.addEventListener('click', e => {
     const btn = e.target.closest('[data-catalog]');
     if (!btn) return;
     const reorder = !['false', 'no', 'off', '0'].includes(String(btn.dataset.reorder).toLowerCase());   // absent => on
-    btn.catalogDialog = btn.catalogDialog || new CatalogDialog({ api: btn.dataset.catalog, mode: btn.dataset.mode, reorder });
-    btn.catalogDialog.open();
+    const dialog = new CatalogDialog({ api: btn.dataset.catalog, mode: btn.dataset.mode, reorder });
+    dialog.open();
   });
 
   window.CatalogDialog = CatalogDialog;

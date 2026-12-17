@@ -35,10 +35,13 @@ new CatalogDialog({ api: './api/tag', mode: 'R/W', reorder: true, timeoutMs: 150
                     onChange: action => {} }).open();
 ```
 
+Each button click creates a new dialog. Closing it removes both dialog elements and their listeners; an instance is not reopened. To open it again from JavaScript, create a new `CatalogDialog`. Closing does not cancel an already-sent write. A new dialog loads independently of earlier pending writes; it reflects the server state at the time of its list response.
+
 Optional page event, fired **after** the server accepted a write (nothing needs it to work):
 
 ```js
 document.addEventListener('catalogchange', e => e.detail);   // { api: './api/tag', action: 'insert' }
+document.addEventListener('catalogerror', e => e.detail);    // { api, action, message }
 ```
 
 The script exposes a single global, `CatalogDialog`. All CSS is scoped to `.cd` / `.cd-msg`.
@@ -49,8 +52,16 @@ The script exposes a single global, `CatalogDialog`. All CSS is scoped to `.cd` 
 
 - One endpoint per catalog. The server dispatches on the query parameter: `POST <api>?action=<list|insert|update|delete|reorder>`
 - **Every** action is a POST (never cached), `Content-Type: application/json`, same-origin cookies.
-- 15 s timeout per request (a hung request never locks the dialog).
-- HTTP status other than 2xx, a network error, or a timeout → the user sees *"Could not reach the server (…). Nothing was changed."* and the dialog stays as it was.
+- List requests time out after 15 s by default. Writes have no client-side timeout or cancellation: closing the dialog does not cancel them, and pending writes do not delay a new dialog.
+- A refused write displays the server's message. An HTTP or network failure leaves the write outcome unknown; the user is told to refresh before retrying. Both failures emit `catalogerror` on `document`, including if the dialog has already closed.
+
+### Error handling and diagnostics
+
+- `request()` rejects on a network error, a list timeout, a non-2xx HTTP response (`Error: HTTP <status>`), or invalid JSON (`SyntaxError`). `load()` also throws `Error: unexpected reply` when required metadata or the list array is missing.
+- `open()` catches list and rendering failures, logs the original error with `console.error()`, and shows a message if the dialog is still open. A late failure after close is logged without reopening the dialog.
+- `execute()` catches write request and response errors, logs the original error with `console.error()`, emits `catalogerror`, and shows a message if the dialog is still open. If an accepted insert has no `id`, the fallback reload catches and logs its own failures.
+- A server refusal (`result: false`) is a normal response, not a thrown exception: it emits `catalogerror` and shows the server message while open, but is not logged as a caught exception.
+- Errors outside these handlers, such as a failure to open the native dialog, an exception while applying a successful write, or an exception in the page's `onChange` callback, are not caught by the widget and may appear as unhandled errors. Code calling `open()` directly can handle a rejected promise with `.catch(...)`; the page is responsible for handling errors in its own callback.
 
 ### Success / refusal reply (all write actions)
 
@@ -115,7 +126,7 @@ A catalog may have **none, one or any combination**. Each entry:
 
 | Property | Applies to | Meaning |
 |---|---|---|
-| `key` | all | Row property name. Must match `^[A-Za-z_][\w-]*$`. |
+| `key` | all | Row property name. Must match `^[A-Za-z_][A-Za-z0-9_]*$`: start with a letter or underscore, followed by letters, digits or underscores. |
 | `type` | all | `bool` · `select` · `text` · `date` · `datetime` · `number` |
 | `label` | all | Display label (default: the key) |
 | `editable` | `bool`, `select` | `true` = control in the row. Ignored for other types (they are read-only). |
@@ -132,9 +143,10 @@ How each combination behaves:
 
 Rules:
 - Entries with an invalid `key`, unknown `type`, or a `select` without `options` are ignored.
+- Examples of valid keys: `created_by`, `_source`, `count2`. Hyphens are invalid: use `created_by`, not `created-by`.
 - The status bar for details appears only if the catalog has at least one read-only field; otherwise it is hidden.
 - A row selects on click, or when anything in it gets keyboard focus.
-- Dates: ISO 8601 from the server, shown in the user's locale. A plain `YYYY-MM-DD` is treated as a calendar date (no timezone shift). Numbers are locale-formatted. Missing/empty values are skipped.
+- Dates: ISO 8601 from the server, shown in the user's locale. A plain `YYYY-MM-DD` is treated as a calendar date (no timezone shift). Numbers display with commas for thousands and a period for decimals, regardless of locale. Integer representations have no decimal point; decimal strings retain their digits and trailing zeros. Numeric values remain numbers and numeric strings remain strings in the row data. Send exact or large values as strings, since JSON numbers may lose precision in JavaScript before display. Missing/empty values are skipped.
 - Every field value is also set on the row as `data-<key>` (e.g. `li[data-active="false"]`, `li[data-css="red"]`) so you can style rows by value. Inactive rows are already muted/italic.
 - View-only dialog: editable fields are shown as **disabled** controls.
 - With a `filter:true` field: editors start on **All**, viewers (R/O) start on the first state (**Active**).
@@ -215,7 +227,7 @@ Client (courtesy only, saves a round-trip): empty name; duplicate name (case-ins
 | Search | Live, ignores case and accents, name only. Esc clears it. Reordering is locked while any filter is active. |
 | After a write | No reload and no repaint of other rows. Scroll position is kept; focus returns to the row you used. |
 | Messages | Server refusals and connection errors appear in a second dialog |
-| Window | Draggable by the header, resizable from the bottom-right corner (kept on screen, remembered while the page stays open) |
+| Window | Draggable by the header and resizable from the bottom-right corner (position and size reset when closed) |
 | Host page | Frozen while open (only the dialog scrolls), no layout shift, no leaked CSS/globals |
 | Devices | Desktop-first. Touch devices get 44 px targets and always-visible row buttons; drag-and-drop is mouse-only (use ▲▼) |
 

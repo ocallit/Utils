@@ -14,7 +14,7 @@ dialog.cd, dialog.cd-msg {
     --cd-accent: #5b8def; --cd-hover: #2a2e35; --cd-danger: #ff6b72; --cd-mark: #5b8def; --cd-sel: #26364f;
   }
 }
-dialog.cd::backdrop, dialog.cd-msg::backdrop { background: rgba(0, 0, 0, .45); }
+dialog.cd::backdrop, dialog.cd-msg::backdrop { background: transparent; }
 /* scoped: must never touch the host page */
 .cd [hidden], .cd-msg [hidden], dialog.cd[hidden] { display: none !important; }
 .cd, .cd *, .cd-msg, .cd-msg * { box-sizing: border-box; }
