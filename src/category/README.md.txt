@@ -1,1 +1,1 @@
-A standalone, server-backed hierarchical category dialog with search, add, rename, move and delete. Open index.html for the in-memory demo. CONTRACT.md documents the API and database rules.
+A standalone, server-backed hierarchical category dialog with alphabetical or custom sibling order. Open index.html for the in-memory demo. CONTRACT.md documents the API, options, and database rules; schema.sql contains the proposed MySQL table.

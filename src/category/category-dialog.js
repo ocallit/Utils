@@ -17,7 +17,8 @@
     static count = 0;
     static locks = 0;
     constructor(options) {
-      this.o = { mode: 'R/O', timeoutMs: 15000, ...options };
+      this.o = { mode: 'R/O', sort: 'alphabetical', reorder: true, timeoutMs: 15000, ...options };
+      this.o.sort = this.o.sort === 'custom' ? 'custom' : 'alphabetical';
       this.o.mode = this.o.mode === 'R/W' ? 'R/W' : 'R/O';
       this.uid = `category-${++CategoryDialog.count}`;
       this.listeners = new AbortController(); this.modalLocks = new Set();
@@ -93,6 +94,7 @@
         if (act === 'add') this.edit(null, item.category_id);
         if (act === 'edit') this.edit(item, item.parent_id);
         if (act === 'delete') this.remove(item);
+        if (act === 'up' || act === 'down') this.reorder(item, act === 'up' ? -1 : 1);
       });
       this.on(this.list, 'focusin', e => { const row = e.target.closest('[data-id]'); if (row) { this.selected = row.dataset.id; this.renderDetails(); } });
       this.on(this.list, 'dblclick', e => { const row = e.target.closest('[data-id]'); if (row && this.canWrite && !this.busy) this.edit(this.items.find(x => x.category_id === row.dataset.id), null); });
@@ -176,7 +178,7 @@
     validTree(rows) {
       const ids = new Set();
       for (const row of rows) {
-        if (!row || typeof row.category_id !== 'string' || !row.category_id || ids.has(row.category_id) || typeof row.category !== 'string' || !(row.parent_id === null || typeof row.parent_id === 'string') || typeof row.since !== 'string' || !['Yes', 'No'].includes(row.active) || typeof row.icon !== 'string' || typeof row.class !== 'string') return false;
+        if (!row || typeof row.category_id !== 'string' || !row.category_id || ids.has(row.category_id) || typeof row.category !== 'string' || !(row.parent_id === null || typeof row.parent_id === 'string') || typeof row.since !== 'string' || !Number.isInteger(row.sort_order) || row.sort_order < 0 || row.sort_order > 65535 || !['Yes', 'No'].includes(row.active) || typeof row.icon !== 'string' || typeof row.class !== 'string') return false;
         ids.add(row.category_id);
       }
       const byId = new Map(rows.map(row => [row.category_id, row]));
@@ -257,13 +259,16 @@
       }
       if (item && name === item.category && parentId === item.parent_id && active === item.active && icon === item.icon && cssClass === item.class) return;
       const body = { category: name, parent_id: parentId, active, icon, class: cssClass, ...(item ? { category_id: item.category_id } : {}) };
+      const moved = item && parentId !== item.parent_id;
       await this.write(item ? 'update' : 'insert', body, reply => {
+        if ((moved || !item) && !Array.isArray(reply.positions)) throw new Error('missing sibling positions');
         if (item) { Object.assign(item, { category: name, parent_id: parentId, active, icon, class: cssClass }, reply.row || {}); this.selected = item.category_id; }
         else {
           const row = reply.row;
           if (!row || !this.validTree([...this.items, row])) throw new Error('invalid inserted row');
           this.items.push(row); this.selected = row.category_id;
         }
+        if (moved || !item) this.applyPositions(reply.positions, parentId);
         if (parentId) this.collapsed.delete(parentId);
       });
     }
@@ -274,13 +279,38 @@
       this.render();
       await this.write('update', { category_id: id, category: item.category, parent_id: item.parent_id, active, icon: item.icon, class: item.class }, reply => { item.active = active; if (reply.row) Object.assign(item, reply.row); });
     }
+    compare(a, b) {
+      return (this.o.sort === 'custom' ? a.sort_order - b.sort_order : 0) || a.category.localeCompare(b.category) || a.category_id.localeCompare(b.category_id);
+    }
+    siblings(parentId) { return this.items.filter(item => item.parent_id === parentId).sort((a, b) => this.compare(a, b)); }
+    applyPositions(positions, parentId) {
+      const siblings = this.items.filter(item => item.parent_id === parentId);
+      if (!Array.isArray(positions) || positions.length !== siblings.length || new Set(positions.map(x => x.category_id)).size !== siblings.length || positions.some(x => !siblings.some(item => item.category_id === x.category_id) || !Number.isInteger(x.sort_order) || x.sort_order < 0 || x.sort_order > 65535)) throw new Error('invalid sibling positions');
+      for (const position of positions) siblings.find(item => item.category_id === position.category_id).sort_order = position.sort_order;
+    }
+    async reorder(item, delta) {
+      if (!this.canWrite || this.o.sort !== 'custom' || this.o.reorder === false || this.search.value.trim()) return;
+      const siblings = this.siblings(item.parent_id), from = siblings.indexOf(item), to = from + delta;
+      if (from < 0 || to < 0 || to >= siblings.length) return;
+      const expected = siblings.map(x => ({ category_id: x.category_id, sort_order: x.sort_order }));
+      [siblings[from], siblings[to]] = [siblings[to], siblings[from]];
+      const order = siblings.map(x => x.category_id);
+      await this.write('reorder', { parent_id: item.parent_id, expected, order }, reply => {
+        this.applyPositions(reply.positions, item.parent_id); this.selected = item.category_id;
+      });
+      if (this.active) {
+        const row = [...this.list.querySelectorAll('[data-id]')].find(element => element.dataset.id === item.category_id);
+        (row?.querySelector(`[data-act="${delta < 0 ? 'up' : 'down'}"]:not(:disabled)`) || row?.querySelector('[data-act="edit"]'))?.focus();
+      }
+    }
     async remove(item) {
       const count = this.items.filter(x => x.parent_id === item.category_id).length;
       const note = count ? ` Its ${count} direct ${count === 1 ? 'child will' : 'children will'} become root categories.` : '';
       if (!await this.message('Delete category', `Delete “${item.category}”?${note}`, false, true) || !this.active) return;
-      await this.write('delete', { category_id: item.category_id }, () => {
+      await this.write('delete', { category_id: item.category_id }, reply => {
         this.items = this.items.filter(x => x.category_id !== item.category_id);
         this.items.forEach(x => { if (x.parent_id === item.category_id) x.parent_id = null; });
+        if (count) this.applyPositions(reply.positions, null);
         this.collapsed.delete(item.category_id); if (this.selected === item.category_id) this.selected = null;
       });
     }
@@ -302,16 +332,22 @@
       }
       const children = new Map();
       for (const item of this.items) { if (!children.has(item.parent_id)) children.set(item.parent_id, []); children.get(item.parent_id).push(item); }
-      for (const group of children.values()) group.sort((a, b) => a.category.localeCompare(b.category));
+      for (const group of children.values()) group.sort((a, b) => this.compare(a, b));
       const rows = [];
       const append = (parent, depth) => {
-        for (const item of children.get(parent) || []) {
+        const group = children.get(parent) || [];
+        for (const [index, item] of group.entries()) {
           if (query && !included.has(item.category_id)) continue;
           const hasChildren = (children.get(item.category_id) || []).length > 0;
           const expanded = query || !this.collapsed.has(item.category_id);
           const toggle = hasChildren ? el('button', { type: 'button', className: 'cat-icon cat-toggle', dataset: { act: 'toggle' }, 'aria-label': `${expanded ? 'Collapse' : 'Expand'} ${item.category}`, 'aria-expanded': String(Boolean(expanded)), textContent: expanded ? '▾' : '▸' }) : el('span', { className: 'cat-toggle' });
           const actions = el('span', { className: 'cat-actions' });
           if (this.canWrite) for (const [act, symbol, label] of [['add', '+', 'Add child'], ['edit', '✎', 'Edit'], ['delete', '✕', 'Delete']]) actions.append(el('button', { type: 'button', className: `cat-icon${act === 'delete' ? ' cat-danger' : ''}`, dataset: { act }, 'aria-label': `${label} ${item.category}`, title: label, textContent: symbol }));
+          if (this.canWrite && this.o.sort === 'custom' && this.o.reorder !== false) {
+            for (const [act, text, label, disabled] of [['down', '▼', 'Move down', index === group.length - 1], ['up', '▲', 'Move up', index === 0]]) {
+              actions.prepend(el('button', { type: 'button', className: 'cat-icon', dataset: { act }, 'aria-label': `${label} ${item.category}`, title: label, textContent: text, disabled: disabled || Boolean(query) }));
+            }
+          }
           const icon = el('span', { className: 'cat-category-icon', textContent: item.icon, 'aria-hidden': 'true' });
           for (const token of item.class.split(/\s+/)) if (/^[A-Za-z_][A-Za-z0-9_-]*$/.test(token)) icon.classList.add(token);
           const active = el('input', { type: 'checkbox', className: 'cat-check', checked: item.active === 'Yes', disabled: !this.canWrite, 'aria-label': `Active: ${this.path(item)}`, title: 'Active' });
@@ -330,6 +366,6 @@
   window.CategoryDialog = CategoryDialog;
   document.addEventListener('click', e => {
     const button = e.target.closest('[data-category]');
-    if (button) new CategoryDialog({ api: button.dataset.category, mode: button.dataset.mode }).open();
+    if (button) new CategoryDialog({ api: button.dataset.category, mode: button.dataset.mode, sort: button.dataset.sort, reorder: !['false', 'no', 'off', '0'].includes(String(button.dataset.reorder).toLowerCase()) }).open();
   });
 })();
