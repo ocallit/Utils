@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Category TreeTable demo</title>
+<link rel="stylesheet" href="tree-table.css">
+<style>body { font: 16px/1.4 system-ui, sans-serif; margin: 2rem; } main { max-width: 68rem; } .demo-note { color: #6b7280; }</style>
+</head>
+<body>
+<main>
+  <h1>Category TreeTable</h1>
+  <p>Expand any category to see its own items and child categories. Category totals include descendants in this demo.</p>
+  <p class="demo-note">Columns and values are supplied by the mock server. Item rows load separately for each category.</p>
+  <div id="category-table"></div>
+</main>
+<script src="tree-table.js"></script>
+<script src="mock-api.js"></script> <!-- demo only; remove for real API -->
+<script src="demo.js"></script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Category tree demo</title>
+<link rel="stylesheet" href="category-tree.css">
+<style>
+  body { font: 16px/1.4 system-ui, sans-serif; margin: 2rem; }
+  main { max-width: 44rem; }
+  .demo-note { color: #6b7280; }
+  .demo-items { margin: .3rem 0 .5rem; padding-left: 1.5rem; }
+  .demo-status { color: #6b7280; margin: .4rem 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Category tree</h1>
+  <p>Open any category to load its example items, even when it has subcategories.</p>
+  <p class="demo-note">The demo uses an in-memory mock. Contents are requested separately when a category opens.</p>
+  <div id="tree" aria-label="Categories"></div>
+  <p id="error" role="alert"></p>
+</main>
+<script src="category-tree.js"></script>
+<script src="tree-demo-mock.js"></script> <!-- demo only -->
+<script src="tree-demo.js"></script>
+</body>
+</html>

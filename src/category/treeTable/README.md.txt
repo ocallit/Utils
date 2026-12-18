@@ -1,0 +1,1 @@
+A standalone category TreeTable with server-defined columns and category totals, and separately loaded direct item rows. Open index.html for the in-memory demo. CONTRACT.md describes the complete frontend and backend JSON contract. No real domain-specific backend is included.

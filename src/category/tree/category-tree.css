@@ -1,0 +1,37 @@
+/* Category tree styles: scoped so the widget can live inside any page. */
+.category-tree {
+  --ct-bg: #fff; --ct-fg: #1c1e21; --ct-muted: #6b7280; --ct-line: #d9dce1;
+  --ct-hover: #f1f3f5; --ct-accent: #2563eb;
+  color: var(--ct-fg); background: var(--ct-bg); padding: .5rem; border-radius: 8px;
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  .category-tree { --ct-bg: #1f2227; --ct-fg: #e6e8eb; --ct-muted: #9aa1ab; --ct-line: #3a3f47; --ct-hover: #2a2e35; --ct-accent: #5b8def; }
+}
+.category-tree, .category-tree * { box-sizing: border-box; }
+.category-tree [hidden] { display: none !important; }
+.category-tree .ct-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .35rem .25rem .7rem; }
+.category-tree .ct-title { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
+.category-tree .ct-actions, .category-tree .ct-extra-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.category-tree .ct-action, .category-tree .ct-level {
+  font: inherit; color: inherit; background: var(--ct-bg); border: 1px solid var(--ct-line); border-radius: 6px; padding: .35rem .5rem;
+}
+.category-tree .ct-action { cursor: pointer; }
+.category-tree .ct-action:hover:not(:disabled) { background: var(--ct-hover); }
+.category-tree .ct-action:disabled, .category-tree .ct-level:disabled { opacity: .5; cursor: default; }
+.category-tree .ct-action:focus-visible, .category-tree .ct-level:focus-visible { outline: 2px solid var(--ct-accent); outline-offset: 1px; }
+.category-tree .ct-list { list-style: none; margin: 0; padding: 0; }
+.category-tree .ct-branch { margin-left: 1.2rem; padding-left: .6rem; border-left: 1px solid var(--ct-line); }
+.category-tree .ct-item { margin: .3rem 0; }
+.category-tree .ct-toggle {
+  display: flex; align-items: center; gap: .4rem; width: 100%; min-width: 0;
+  padding: .4rem .5rem; font: inherit; text-align: left; color: inherit;
+  background: var(--ct-bg); border: 1px solid var(--ct-line); border-radius: 6px; cursor: pointer;
+}
+.category-tree .ct-toggle:hover { background: var(--ct-hover); }
+.category-tree .ct-toggle:focus-visible { outline: 2px solid var(--ct-accent); outline-offset: 1px; }
+.category-tree .ct-chevron, .category-tree .ct-icon { width: 1.2rem; flex: 0 0 1.2rem; text-align: center; }
+.category-tree .ct-name { min-width: 0; overflow-wrap: anywhere; }
+.category-tree .ct-item[data-active="No"] > .ct-toggle .ct-name { color: var(--ct-muted); font-style: italic; }
+.category-tree .ct-content { overflow-wrap: anywhere; }
+@media (pointer: coarse) { .category-tree .ct-toggle, .category-tree .ct-action, .category-tree .ct-level { min-height: 44px; font-size: 16px; } }
