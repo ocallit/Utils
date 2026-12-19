@@ -14,7 +14,6 @@ The TreeTable is a reusable front-end widget backed by two application endpoints
     container: host,
     categoriesUrl: '/your/category-table',
     itemsUrl: '/your/category-items',
-    sort: 'custom' // 'alphabetical' is the default
     // title: 'Override server title' // optional
   });
 
@@ -96,7 +95,7 @@ A successful item result is cached in the widget. Closing and reopening a catego
 
 ## Ordering, controls, and events
 
-The widget sorts siblings itself, so the category response does not need to be ordered. `sort: 'alphabetical'` sorts category names using the browser's locale; `sort: 'custom'` sorts by `sort_order`, then by name and ID for ties. This can differ from database collation. It does not reorder items returned by the server.
+The widget sorts siblings itself, so the category response does not need to be ordered. The widget sorts by numeric `sort_order`, then natural case- and accent-insensitive category name using the browser locale, then exact category ID. The former `sort` option is ignored. This can differ from database collation. It does not reorder items returned by the server.
 
 Each category, including a leaf, has an expand button and emits a bubbling `categoryexpand` or `categorycollapse` event after changing state, with `{ categoryId, category, expanded }`. The server may have direct items in any category, including parents. Expand all, Collapse all, and Expand to level issue the same events for each changed category. Level 1 opens roots, level 2 opens roots and their children, etc. `table.expandAll()`, `table.collapseAll()`, and `table.expandToLevel(n)` provide equivalent methods. Expand all can start one item request per category; the host should choose an appropriate endpoint and workload. The page can append its own buttons to `table.actions`.
 

@@ -21,8 +21,8 @@
    *   reply  { permission: 'R/W' | 'R/O',     // effective = R/W only if the page asked for R/W AND the user may write
    *            meta: { idField: 'tag_id', nameField: 'tag', listKey: 'tag',      // required: the schema, owned by the server
    *                    itemLabel: 'tag', itemLabelPlural: 'tags',                // optional (plural defaults to itemLabel + 's')
-   *                    title: 'Tags', maxLength: 50 },                           // optional (defaults: 'Catalog', 100)
-   *            [listKey]: [ { [idField]: 7, [nameField]: 'urgent', active: true, ... }, ... ] }   // display order
+   *                    title: 'Tags', maxLength: 32 },                           // optional (defaults: 'Catalog', 32)
+   *            [listKey]: [ { [idField]: 7, [nameField]: 'urgent', active: 'Yes', ... }, ... ] }   // display order
    *
    * OPTIONAL EXTRA FIELDS (all optional; a catalog without them is just id + name)
    *   meta.fields = [
@@ -31,10 +31,9 @@
    *       options:[ { value:'red', label:'Red', icon:'🔴' }, ... ] },                  // option.icon is shown before the name
    *     { key:'since',  type:'date',   label:'Registered' },                           // read-only => status bar when the row is selected
    *     { key:'used',   type:'number', label:'Used by' } ]                             // types: bool select text date datetime number
-   *   meta.versionField = 'version'   // optional optimistic locking: sent back on update/delete; server refuses if stale
-   *   Field keys must start with a letter or underscore and contain only letters, digits, or underscores.
+   *   Field keys become lowercase HTML data-<key> attributes, so use lowercase snake_case (a-z, 0-9, _).
    *   Each row's values sit next to the id and name, and also become data-<key> attributes on the row for CSS.
-   *   update body: { [idField]: 7, <only what changed>, [versionField]: 3 }   e.g. { tag_id: 7, active: false, version: 3 }
+   *   update body: { [idField]: 7, <only what changed> }   e.g. { tag_id: 7, active: 'No' }
    *          e.g. { permission:'R/W', meta:{...}, tag:[ {tag_id:7, tag:'urgent'} ] }
    *
    * WRITES   POST url?action=...   Content-Type: application/json
@@ -45,13 +44,13 @@
    *            (ALL rows, position is 1-based)
    *   reply    { result: true }                      -> done  (insert: { result: true, id: 12 [, position: 4] })
    *            any reply may add  row: { key: value, ... }  = server-controlled values to merge into that row
-   *            (e.g. the new `version`, the `since` date, the default `active`)
+   *            (e.g. the `since` date, the default `active`)
    *            { result: false, message: 'why' }     -> nothing done, message shown to the user
    *            (a bare `true` is also accepted as success)
    *   After an accepted write NO list is sent back: the widget changes only that row.
    *   insert  : the reply MUST carry the new `id`; the row is added LAST, or at `position` (1-based) if given.
    *   update/delete/reorder: `{result:true}` is enough; the widget applies the change it just sent.
-   *   The server checks the USER's permission on every write, and rejects stale ones (message shown). `mode` is only the page's UI intent.
+   *   The server checks the USER's permission on every write. `mode` is only the page's UI intent.
    * ===================================================================== */
 
   /* ---------- tiny DOM helper (text only, never innerHTML => no XSS from data) ---------- */
@@ -66,7 +65,7 @@
     return node;
   }
 
-  const META_DEFAULTS = { idField: '', nameField: '', listKey: '', itemLabel: 'item', itemLabelPlural: '', title: 'Catalog', maxLength: 100, fields: [], versionField: '' };
+  const META_DEFAULTS = { idField: '', nameField: '', listKey: '', itemLabel: 'item', itemLabelPlural: '', title: 'Catalog', maxLength: 32, fields: [] };
   const FIELD_TYPES = ['bool', 'select', 'text', 'date', 'datetime', 'number'];
 
   class CatalogDialog {
@@ -149,8 +148,8 @@
     /** Client-side courtesy check; the server stays the authority. */
     decideName(name, exceptId = null) {
       if (!name) return { code: 'EMPTY', reason: `Please enter a ${this.meta.itemLabel} name.` };
-      const lower = name.toLowerCase();
-      const isDuplicate = this.items.some(it => String(it.id) !== exceptId && it.name.toLowerCase() === lower);
+      const folded = CatalogDialog.fold(name);
+      const isDuplicate = this.items.some(it => String(it.id) !== exceptId && CatalogDialog.fold(it.name) === folded);
       if (isDuplicate) return { code: 'DUPLICATE', reason: `“${name}” already exists.` };
       return { code: 'OK', reason: '' };
     }
@@ -158,29 +157,26 @@
     /** Accent/case-insensitive text for searching. */
     static fold(text) { return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); }
 
+    static boolValue(value) { return value === 'Yes' ? true : value === 'No' ? false : Boolean(value); }
+
     /** Valid fields only; `inRow` = editable bool/select (a control in the row), the rest are read-only info. */
     static normalizeFields(list) {
       return (Array.isArray(list) ? list : [])
-          .filter(f => f && typeof f.key === 'string' && /^[A-Za-z_]\w*$/.test(f.key) && FIELD_TYPES.includes(f.type) && (f.type !== 'select' || Array.isArray(f.options)))
+          .filter(f => f && typeof f.key === 'string' && /^[a-z_][a-z0-9_]*$/.test(f.key) && FIELD_TYPES.includes(f.type) && (f.type !== 'select' || Array.isArray(f.options)))
           .map(f => ({ ...f, label: f.label || f.key, inRow: Boolean(f.editable) && (f.type === 'bool' || f.type === 'select') }));
     }
 
     /** Value -> display text (dates in the user's locale; plain YYYY-MM-DD is treated as a calendar date). */
     static formatValue(f, v) {
       if (v === null || v === undefined || v === '') return '';
-      if (f.type === 'bool') return v ? 'Yes' : 'No';
+      if (f.type === 'bool') return CatalogDialog.boolValue(v) ? 'Yes' : 'No';
       if (f.type === 'select') { const o = f.options.find(x => String(x.value) === String(v)); return o ? o.label : String(v); }
       if (f.type === 'number') {
         const text = String(v);
-        const match = /^([+-]?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(text);
+        if (/[eE]/.test(text)) return text;                                // scientific notation: display as string
+        const match = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(text);
         if (!match) return text;
-        const exponent = Number(match[4] || 0);
-        if (Math.abs(exponent) > 1000) return text;
-        const digits = match[2] + (match[3] || '');
-        const point = match[2].length + exponent;
-        const whole = point <= 0 ? '0' : digits.slice(0, point).padEnd(point, '0');
-        const fraction = point < 0 ? '0'.repeat(-point) + digits : digits.slice(point);
-        return match[1] + whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (fraction ? `.${fraction}` : '');
+        return match[1] + match[2].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (match[3] ? `.${match[3]}` : '');
       }
       if (f.type === 'date' || f.type === 'datetime') {
         const d = new Date(v);
@@ -204,18 +200,12 @@
       const want = this.boolFilter;
       if (!q && !(f && want)) return this.items;
       return this.items.filter(it =>
-          (!q || CatalogDialog.fold(it.name).includes(q)) && (!f || !want || Boolean(it.f[f.key]) === (want === 'yes')));
+          (!q || CatalogDialog.fold(it.name).includes(q)) && (!f || !want || CatalogDialog.boolValue(it.f[f.key]) === (want === 'yes')));
     }
 
-    /** Server-controlled values from a reply (new version, since, defaults...) are merged into the row. */
+    /** Server-controlled values from a reply (since, defaults...) are merged into the row. */
     mergeRow(item, reply) {
       if (reply && reply.row && typeof reply.row === 'object') Object.assign(item.f, reply.row);
-    }
-
-    /** Optimistic-locking token of a row, if the catalog uses one. */
-    versionPart(item) {
-      const v = this.meta.versionField;
-      return v ? { [v]: item.f[v] } : {};
     }
 
     /** Payload builders = the only place that knows the wire field names. */
@@ -223,8 +213,8 @@
       const { idField, nameField } = this.meta;
       switch (action) {
         case 'insert':  return { [nameField]: data.name };
-        case 'update':  return { [idField]: data.item.id, ...data.changes, ...this.versionPart(data.item) };   // only what changed
-        case 'delete':  return { [idField]: data.item.id, ...this.versionPart(data.item) };
+        case 'update':  return { [idField]: data.item.id, ...data.changes };   // only what changed
+        case 'delete':  return { [idField]: data.item.id };
         case 'reorder': return { order: data.items.map((it, i) => ({ [idField]: it.id, position: i + 1 })) };
         default:        return null;
       }
@@ -236,6 +226,7 @@
       const { uid } = this;
       this.elTitle  = el('h2', { id: `${uid}-title`, textContent: this.meta.title });
       this.elBadge  = el('span', { className: 'cd-badge', textContent: 'View only', hidden: true });
+      this.elRefresh = el('button', { type: 'button', className: 'cd-icon', 'aria-label': 'Refresh', title: 'Refresh', textContent: '↻', dataset: { act: 'refresh' }, disabled: true });
       this.elClose  = el('button', { type: 'button', className: 'cd-icon', 'aria-label': 'Close', textContent: '✕', dataset: { act: 'close' } });
       this.elSearch = el('input', { type: 'search', autocomplete: 'off', });
       this.elFilter = el('select', { className: 'cd-filter', hidden: true });
@@ -249,8 +240,8 @@
       this.elList   = el('ul', { className: 'cd-list' });
       this.elDetails = el('p', { className: 'cd-details', role: 'status', hidden: true });
       this.elBody   = el('div', { className: 'cd-body' }, this.elStatus, this.elList, this.elDetails, this.elAdd);
-      this.dlg = el('dialog', { className: 'cd', 'aria-labelledby': `${uid}-title` },
-          el('div', { className: 'cd-head' }, this.elTitle, this.elBadge, this.elClose),
+      this.dlg = el('dialog', { className: 'cd', 'aria-labelledby': `${uid}-title`, closedby: 'none' },
+          el('div', { className: 'cd-head' }, this.elTitle, this.elBadge, this.elRefresh, this.elClose),
           this.elSearchBar,
           this.elBody,
           el('div', { className: 'cd-foot' }, el('button', { type: 'button', textContent: 'Close', dataset: { act: 'close' } }))
@@ -297,70 +288,98 @@
     }
 
     bind() {
-      // Backdrop click closes, but only if the press AND the release were outside the dialog:
-      // resizing/dragging often ends with the pointer over the backdrop and must not close it.
-      const isOutside = e => {
-        const r = this.dlg.getBoundingClientRect();
-        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-      };
-      let pressedOutside = false;
-      this.on(this.dlg, 'pointerdown', e => { pressedOutside = e.target === this.dlg && isOutside(e); });
+      // Backdrop clicks do not close the dialog; only explicit Close / ✕ buttons do.
       this.on(this.dlg, 'click', e => {
-        if (e.target === this.dlg) return pressedOutside && isOutside(e) ? this.destroy() : undefined;
+        if (e.target === this.dlg) return;
         const rowEl = e.target.closest('li[data-id]');
         if (rowEl && !this.busy) this.select(rowEl.dataset.id);          // click selects: details go to the status bar
         const btn = e.target.closest('[data-act]');
         if (!btn) return;
         if (btn.dataset.act === 'close') return this.destroy();
         if (this.busy) return;
+        if (btn.dataset.act === 'refresh') return this.refresh();
         const row = btn.closest('li');
         if (row) this.rowAction(btn.dataset.act, row.dataset.id);
       });
 
       this.on(this.elList, 'dblclick', e => {
         const name = e.target.closest('.cd-name');
-        if (name && this.canWrite && !this.busy) this.rowAction('edit', name.closest('li').dataset.id);
+        if (name && this.canWrite && !this.busy && this.editingId === null) this.rowAction('edit', name.closest('li').dataset.id);
       });
       this.on(this.elAdd, 'submit', e => { e.preventDefault(); this.add(); });
-      this.on(this.elSearch, 'input', () => this.setFilter(this.elSearch.value));
-      this.on(this.elFilter, 'change', () => { this.boolFilter = this.elFilter.value; this.render(); });
+      this.on(this.elSearch, 'input', () => { if (!this.busy && this.editingId === null) this.setFilter(this.elSearch.value); });
+      this.on(this.elFilter, 'change', () => { if (!this.busy && this.editingId === null) { this.boolFilter = this.elFilter.value; this.render(); } });
       this.on(this.elList, 'focusin', e => {                     // keyboard users select by focusing anything in the row
         const rowEl = e.target.closest('li[data-id]');
         if (rowEl) this.select(rowEl.dataset.id);
       });
       this.on(this.elList, 'change', e => {                      // checkbox / dropdown in a row
         const control = e.target.closest('[data-field]');
-        if (!control || this.busy) return;
+        if (!control || this.busy || this.editingId !== null) return;
         this.setField(control.closest('li').dataset.id, control.dataset.field, control.type === 'checkbox' ? control.checked : control.value);
       });
 
       this.on(this.elList, 'keydown', e => {
-        if (e.key === 'Enter' && e.target.matches('.cd-edit')) { e.preventDefault(); this.rowAction('save', e.target.closest('li').dataset.id); }
+        if (e.key === 'Enter' && e.target.matches('.cd-edit')) { e.preventDefault(); this.rowAction('save', e.target.closest('li').dataset.id); return; }
+        const row = e.target instanceof Element ? e.target.closest('li[data-id]') : null;
+        if (!row || this.busy || this.editingId !== null) return;
+        if (e.key === 'Enter' && e.target === row && this.canWrite) {
+          e.preventDefault();
+          this.rowAction('edit', row.dataset.id);
+          return;
+        }
+        if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.altKey && !e.ctrlKey && !e.metaKey) {
+          if (!this.canReorder || this.isFiltered()) return;
+          e.preventDefault();
+          const focusBack = e.target === row ? ['row']
+              : e.target.dataset.field ? [`[data-field="${e.target.dataset.field}"]`, 'row']
+              : e.target.dataset.act ? [e.target.dataset.act, 'row'] : ['row'];
+          this.rowAction(e.key === 'ArrowUp' ? 'up' : 'down', row.dataset.id, focusBack);
+          return;
+        }
+        if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.altKey && !e.ctrlKey && !e.metaKey) {
+          if (e.target.matches('select, input, textarea')) return;
+          const rows = [...this.elList.querySelectorAll('li[data-id]')];
+          const next = rows[rows.indexOf(row) + (e.key === 'ArrowUp' ? -1 : 1)];
+          if (next) { e.preventDefault(); next.focus(); }
+        }
       });
 
-      // Esc while editing cancels the edit instead of closing the dialog
-      // Esc inside a non-empty search clears the search instead of closing
-      this.on(this.dlg, 'cancel', e => {
-        if (this.busy) { e.preventDefault(); this.destroy(); return; }
+      const onEscape = () => {
+        if (this.busy) return;
         if (this.editingId !== null) {
-          e.preventDefault();
           const item = this.items.find(it => String(it.id) === this.editingId);
-          this.editingId = null;
+          this.setEditing(null);
           if (item) { this.paintRow(item); this.focusRow(item.id, 'edit'); }
           return;
         }
-        if (document.activeElement === this.elSearch && this.filter) { e.preventDefault(); this.setFilter(''); return; }
-        e.preventDefault();
-        this.destroy();
+        if (document.activeElement === this.elSearch && this.filter) this.setFilter('');
+      };
+
+      this.on(this.dlg, 'keydown', e => {
+        if (e.key === 'Escape') { e.preventDefault(); onEscape(); return; }
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f' && !this.elSearchBar.hidden) {
+          e.preventDefault();
+          if (!this.elSearchBar.inert) { this.elSearch.focus(); this.elSearch.select(); }
+        }
       });
 
-      // drag & drop reorder
+      // Esc never closes the dialog (only ✕ / Close buttons do); while editing it cancels, in search it clears.
+      this.on(this.dlg, 'cancel', e => {
+        e.preventDefault();
+        onEscape();
+      });
+
+      // drag & drop reorder (handle only, so item names remain selectable/copyable)
       this.on(this.elList, 'dragstart', e => {
-        const row = e.target.closest('li');
+        const handle = e.target instanceof Element ? e.target.closest('.cd-handle') : null;
+        if (!handle) return;
+        const row = handle.closest('li[data-id]');
         if (!row || !this.canReorder || this.busy || this.editingId !== null || this.isFiltered()) return e.preventDefault();
         this.dragId = row.dataset.id;
         e.dataTransfer.effectAllowed = 'move';
         e.dataTransfer.setData('text/plain', this.dragId);              // Firefox needs data
+        if (e.dataTransfer.setDragImage) e.dataTransfer.setDragImage(row, 16, Math.round(row.offsetHeight / 2));
         row.classList.add('cd-dragging');
       });
       this.on(this.elList, 'dragover', e => {
@@ -439,7 +458,7 @@
       if (this.started || this.destroyed) return;
       this.started = true;
       this.loaded = false;
-      this.editingId = null;
+      this.setEditing(null);
       this.elInput.value = '';
       this.selectedId = null;
       this.setFilter('');
@@ -459,10 +478,42 @@
       }
     }
 
+    /** Cancel any active edit and reload the catalog from the server. */
+    async refresh() {
+      if (this.busy || !this.active) return;
+      const wasEditing = this.editingId !== null;
+      this.setEditing(null);
+      if (wasEditing) this.render();                                     // leave edit UI immediately, even before reload settles
+      this.setBusy(true);
+      let error = null;
+      try {
+        await this.load();
+      } catch (err) {
+        console.error('CatalogDialog: failed to refresh the list', err);
+        error = err;
+      } finally {
+        if (this.active) this.setBusy(false);
+      }
+      if (!this.active) return;
+      if (error) {
+        const message = error.name === 'TimeoutError' ? 'request timed out' : error.message;
+        await this.notify(`The ${this.meta.itemLabelPlural || `${this.meta.itemLabel}s`} list could not be refreshed (${message}).`, 'Connection error');
+        if (this.active) this.elRefresh.focus();
+        return;
+      }
+      this.filter = '';
+      this.elSearch.value = '';
+      if (this.selectedId !== null && !this.items.some(it => String(it.id) === this.selectedId)) this.selectedId = null;
+      this.render();
+      this.elRefresh.focus();
+    }
+
     /* ================= server I/O ================= */
 
     async request(action, body) {
-      const res = await fetch(`${this.o.api}?action=${encodeURIComponent(action)}`, {
+      const url = new URL(this.o.api, location.href);
+      url.searchParams.set('action', action);
+      const res = await fetch(url.href, {
         method: 'POST',                                                // POST => never cached
         credentials: 'same-origin',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -485,13 +536,14 @@
       this.fields = CatalogDialog.normalizeFields(this.meta.fields);
       const { idField, nameField } = this.meta;
       this.items = rows.map(r => {
-        const { [idField]: id, [nameField]: name, ...f } = r;            // everything else (fields, version) rides in item.f
+        const { [idField]: id, [nameField]: name, ...f } = r;            // extra fields ride in item.f
         return { id, name: String(name), f };
       });
       this.canWrite = reply.permission === 'R/W';                       // anything else => read only
       this.boolFilter = this.filterFieldOf() && !this.canWrite ? 'yes' : '';   // viewers see active items first, editors see all
       this.applyMeta();
       this.loaded = true;
+      this.syncLocks();
     }
 
     /** Send a write. The server answers OK or refuses; nothing changes locally until it says OK.
@@ -527,16 +579,30 @@
       return true;
     }
 
+    syncLocks() {
+      const editing = this.editingId !== null;
+      this.elBody.inert = this.busy;                                     // blocks clicks and focus while a request runs
+      this.elSearchBar.inert = this.busy || editing;
+      this.elAdd.inert = editing;
+      this.elRefresh.disabled = this.busy || !this.loaded;
+      this.elList.querySelectorAll('li[data-id]').forEach(r => { r.inert = editing && r.dataset.id !== this.editingId; });
+    }
+
     setBusy(isBusy) {
       this.busy = isBusy;
-      this.elBody.inert = isBusy;                                        // blocks clicks and focus while a request runs
       this.elBody.setAttribute('aria-busy', String(isBusy));
+      this.syncLocks();
+    }
+
+    setEditing(id) {
+      this.editingId = id;
+      this.syncLocks();
     }
 
     /* ================= actions ================= */
 
     async add() {
-      if (!this.canWrite || this.busy) return;
+      if (!this.canWrite || this.busy || this.editingId !== null) return;
       const name = this.elInput.value.trim();
       const verdict = this.decideName(name);
       if (verdict.code !== 'OK') { await this.notify(verdict.reason, 'Cannot add'); return this.elInput.focus(); }
@@ -551,7 +617,7 @@
           return;
         }
         const item = { id: reply.id, name, f: {} };
-        this.mergeRow(item, reply);                                      // server defaults: active, since, version...
+        this.mergeRow(item, reply);                                      // server defaults: active, since...
         const at = Number.isInteger(reply.position) ? Math.min(Math.max(reply.position - 1, 0), this.items.length) : this.items.length;
         this.items.splice(at, 0, item);                                  // server-chosen position, default: last
         if (this.visibleItems().includes(item)) this.paintRow(item);
@@ -563,34 +629,35 @@
       this.elInput.focus();
     }
 
-    async rowAction(act, id) {
+    async rowAction(act, id, focusBack = null) {
       if (!this.canWrite) return;
+      if (this.editingId !== null && (id !== this.editingId || (act !== 'save' && act !== 'cancel'))) return;
       const idx = this.items.findIndex(it => String(it.id) === id);
       if (idx < 0) return;
       const item = this.items[idx];
 
       if (act === 'edit') {
-        const previous = this.items.find(it => String(it.id) === this.editingId);
-        this.editingId = id;
-        if (previous) this.paintRow(previous);
+        this.setEditing(id);
         this.paintRow(item);
         return this.focusEdit();
       }
-      if (act === 'cancel') { this.editingId = null; this.paintRow(item); return this.focusRow(id, 'edit'); }
+      if (act === 'cancel') { this.setEditing(null); this.paintRow(item); return this.focusRow(id, 'edit'); }
 
       if (act === 'save') {
         const name = this.elList.querySelector('.cd-edit').value.trim();
-        if (name === item.name) { this.editingId = null; this.paintRow(item); return this.focusRow(id, 'edit'); }
+        if (name === item.name) { this.setEditing(null); this.paintRow(item); return this.focusRow(id, 'edit'); }
         const verdict = this.decideName(name, id);
         if (verdict.code !== 'OK') { await this.notify(verdict.reason, 'Cannot save'); return this.focusEdit(); }
+        const shownAt = this.visibleItems().indexOf(item);
         const saved = await this.execute('update', this.payload('update', { item, changes: { [this.meta.nameField]: name } }), reply => {
           item.name = name;
           this.mergeRow(item, reply);
-          this.editingId = null;
+          this.setEditing(null);
           this.paintRow(item);
         });
         if (!this.active) return;
-        if (saved) this.focusRow(id, 'edit'); else this.focusEdit();
+        if (saved) { if (!this.focusRow(id, 'edit')) this.focusNear(shownAt, 'edit'); }
+        else this.focusEdit();
         return;
       }
 
@@ -614,17 +681,23 @@
         const target = this.items[idx + (act === 'up' ? -1 : 1)];
         if (!target) return;
         const next = this.moved(id, String(target.id), act === 'down');
-        if (next && await this.commitMove(id, next) && this.active) this.focusRow(id, act, act === 'up' ? 'down' : 'up', 'edit');
+        if (next && await this.commitMove(id, next) && this.active) {
+          if (focusBack) this.focusRow(id, ...focusBack);
+          else this.focusRow(id, act, act === 'up' ? 'down' : 'up', 'edit');
+        }
       }
     }
 
     /** A checkbox / dropdown in a row changed: send only that field. */
     async setField(id, key, raw) {
+      if (this.editingId !== null) return;
       const item = this.items.find(it => String(it.id) === id);
       const field = this.fields.find(f => f.key === key);
       if (!item || !field) return;
-      const value = field.type === 'bool' ? Boolean(raw) : (field.options.find(o => String(o.value) === raw) || {}).value;
+      const current = item.f[key];
+      const value = field.type === 'bool' ? (current === 'Yes' || current === 'No' ? (raw ? 'Yes' : 'No') : Boolean(raw)) : (field.options.find(o => String(o.value) === raw) || {}).value;
       if (value === undefined) return this.paintRow(item);
+      const shownAt = this.visibleItems().indexOf(item);
       const done = await this.execute('update', this.payload('update', { item, changes: { [key]: value } }), reply => {
         item.f[key] = value;
         this.mergeRow(item, reply);
@@ -632,7 +705,7 @@
       });
       if (!this.active) return;
       if (!done) this.paintRow(item);                                    // refused: put the control back as it was
-      this.focusRow(id, `[data-field="${key}"]`);
+      if (!this.focusRow(id, `[data-field="${key}"]`)) this.focusNear(shownAt, `[data-field="${key}"]`);
     }
 
     /** Send the new order; on OK adopt it and move only the one row. */
@@ -693,12 +766,30 @@
       this.elList.querySelector('.cd-selected')?.classList.remove('cd-selected');
       this.selectedId = id;
       this.elList.querySelector(`li[data-id="${CSS.escape(id)}"]`)?.classList.add('cd-selected');
+      this.syncRowTabIndex();
       this.syncDetails();
+    }
+
+    /** Keep one list row in the Tab order (selected, or first visible) so both R/O and R/W rows are keyboard-reachable. */
+    syncRowTabIndex() {
+      const rows = [...this.elList.querySelectorAll('li[data-id]')];
+      if (!rows.length) return;
+      const active = rows.find(r => r.dataset.id === this.selectedId) || rows[0];
+      for (const r of rows) r.tabIndex = r === active && r.dataset.id !== this.editingId ? 0 : -1;
+    }
+
+    /** Status-bar fields: all read-only meta.fields, plus `since` by default whenever rows carry it. */
+    detailFields() {
+      const info = this.fields.filter(f => !f.inRow);
+      if (!this.fields.some(f => f.key === 'since') && this.items.some(it => it.f.since !== undefined && it.f.since !== null && it.f.since !== '')) {
+        info.unshift({ key: 'since', type: 'date', label: 'Since', inRow: false });
+      }
+      return info;
     }
 
     /** Read-only fields of the selected row go to the status bar (only if the catalog has any). */
     syncDetails() {
-      const info = this.fields.filter(f => !f.inRow);
+      const info = this.detailFields();
       this.elDetails.hidden = !this.loaded || info.length === 0;
       if (this.elDetails.hidden) return;
       const item = this.items.find(it => String(it.id) === this.selectedId);
@@ -750,9 +841,13 @@
         const i = position.get(row.dataset.id);
         const up = row.querySelector('[data-act="up"]');
         const down = row.querySelector('[data-act="down"]');
+        const handle = row.querySelector('.cd-handle');
         if (up) up.disabled = isFiltered || i === 0;                     // partial list => positions ambiguous
         if (down) down.disabled = isFiltered || i === items.length - 1;
+        if (handle) handle.draggable = !isFiltered;
+        row.inert = this.editingId !== null && row.dataset.id !== this.editingId;
       });
+      this.syncRowTabIndex();
       this.syncDetails();
     }
 
@@ -774,13 +869,13 @@
       const id = String(item.id);
       const canWrite = this.canWrite;
       const isEditing = canWrite && id === this.editingId;
-      const row = el('li', { className: `cd-row${id === this.selectedId ? ' cd-selected' : ''}`, dataset: { id }, draggable: this.canReorder && !isEditing && !this.isFiltered() });
+      const row = el('li', { className: `cd-row${id === this.selectedId ? ' cd-selected' : ''}`, dataset: { id } });
       for (const f of this.fields) {                                     // data-<key> hooks, e.g. li[data-active="false"], li[data-css="red"]
         const v = item.f[f.key];
         if (v !== undefined && v !== null) row.dataset[f.key] = String(v);
       }
-      const btn = (act, text, label, extra = '') =>
-          el('button', { type: 'button', className: `cd-icon ${extra}`.trim(), textContent: text, 'aria-label': `${label} ${item.name}`, title: label, dataset: { act } });
+      const btn = (act, text, label, extra = '', props = {}) =>
+          el('button', { type: 'button', className: `cd-icon ${extra}`.trim(), textContent: text, 'aria-label': `${label} ${item.name}`, title: label, dataset: { act }, ...props });
 
       if (isEditing) {
         row.append(
@@ -795,12 +890,19 @@
       const icons = this.fields.filter(f => f.type === 'select' && f.inRow)
           .map(f => (f.options.find(o => String(o.value) === String(item.f[f.key])) || {}).icon).filter(Boolean);
       if (icons.length) row.append(el('span', { className: 'cd-fieldicon', 'aria-hidden': 'true', textContent: icons.join(' ') }));
-      row.append(el('span', { className: 'cd-name', textContent: item.name }));
+      const nameEl = el('span', { className: 'cd-name', textContent: item.name });
+      const cssField = this.fields.find(f => f.key === 'css');
+      if (cssField && item.f.css) {
+        const classes = String(item.f.css).trim().split(/\s+/)
+            .filter(c => /^[A-Za-z_-][A-Za-z0-9_-]*$/.test(c) && c !== 'cd' && !c.startsWith('cd-'));
+        if (classes.length) nameEl.classList.add(...classes);
+      }
+      row.append(nameEl);
       const controls = this.fields.filter(f => f.inRow).map(f => this.renderControl(item, f, canWrite));
       if (controls.length) row.append(el('span', { className: 'cd-fields' }, ...controls));
       if (canWrite) {
-        const moves = this.canReorder ? [btn('up', '▲', 'Move up'), btn('down', '▼', 'Move down')] : [];
-        if (this.canReorder) row.prepend(el('span', { className: 'cd-handle', 'aria-hidden': 'true', textContent: '⠿' }));
+        const moves = this.canReorder ? [btn('up', '▲', 'Move up', '', { tabIndex: -1 }), btn('down', '▼', 'Move down', '', { tabIndex: -1 })] : [];
+        if (this.canReorder) row.prepend(el('span', { className: 'cd-handle', 'aria-hidden': 'true', textContent: '⠿', draggable: !this.isFiltered() }));
         row.append(el('span', { className: 'cd-actions' }, ...moves, btn('edit', '✎', 'Edit'), btn('delete', '🗑', 'Delete', 'cd-danger')));
       }
       return row;
@@ -810,7 +912,7 @@
     renderControl(item, f, canWrite) {
       const common = { disabled: !canWrite, title: f.label, 'aria-label': `${f.label}: ${item.name}`, dataset: { field: f.key } };
       const value = item.f[f.key];
-      if (f.type === 'bool') return el('input', { ...common, type: 'checkbox', className: 'cd-check', checked: Boolean(value) });
+      if (f.type === 'bool') return el('input', { ...common, type: 'checkbox', className: 'cd-check', checked: CatalogDialog.boolValue(value) });
       const known = f.options.some(o => String(o.value) === String(value));
       return el('select', { ...common, className: 'cd-select' },
           ...(known ? [] : [el('option', { value: '', textContent: '—', disabled: true, selected: true })]),
@@ -820,10 +922,21 @@
     /** The repainted row has new buttons: put focus back where the user was and keep the row in view. */
     focusRow(id, ...acts) {
       const row = this.elList.querySelector(`li[data-id="${CSS.escape(String(id))}"]`);
-      if (!row) return;
-      const btn = acts.map(a => row.querySelector(`${a.startsWith('[') ? a : `[data-act="${a}"]`}:not(:disabled)`)).find(Boolean);
-      if (btn) btn.focus({ preventScroll: true });
+      if (!row) return false;
+      const target = acts.map(a => a === 'row' ? row : row.querySelector(`${a.startsWith('[') ? a : `[data-act="${a}"]`}:not(:disabled)`)).find(Boolean);
+      if (target) target.focus({ preventScroll: true });
       row.scrollIntoView({ block: 'nearest' });
+      return true;
+    }
+
+    /** Fallback when a write hides the row under an active filter: focus its neighbor, or the filter control. */
+    focusNear(shownAt, ...acts) {
+      const shown = this.visibleItems();
+      const near = shown[Math.min(Math.max(shownAt, 0), shown.length - 1)];
+      if (near) return this.focusRow(near.id, ...acts, 'edit', 'save');
+      if (this.filter.trim()) return this.elSearch.focus();
+      if (this.boolFilter && !this.elFilter.hidden) return this.elFilter.focus();
+      if (!this.elAdd.hidden) this.elInput.focus();
     }
 
     focusEdit() {

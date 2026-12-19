@@ -13,15 +13,18 @@
     return node;
   }
 
+  const nameCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+  const validSortOrder = value => (typeof value === 'number' || typeof value === 'string') && /^\d+$/.test(String(value)) && Number(value) <= 65535;
+  const compareCategories = (a, b) => Number(a.sort_order) - Number(b.sort_order) || nameCollator.compare(a.category, b.category) || (a.category_id < b.category_id ? -1 : a.category_id > b.category_id ? 1 : 0);
+
   class CategoryTree {
     static count = 0;
 
     /** container is an element; api returns { category: [...] }. */
-    constructor({ container, api, sort = 'alphabetical', title = 'Categories' }) {
+    constructor({ container, api, title = 'Categories' }) {
       if (!(container instanceof Element) || !api) throw new TypeError('A container element and API URL are required.');
       this.container = container;
       this.api = api;
-      this.sort = sort === 'custom' ? 'custom' : 'alphabetical';
       this.uid = `category-tree-${++CategoryTree.count}`;
       this.nextNode = 0;
       this.controller = new AbortController();
@@ -59,7 +62,7 @@
         if (!row || typeof row.category_id !== 'string' || !row.category_id || byId.has(row.category_id) ||
             !(row.parent_id === null || typeof row.parent_id === 'string') || typeof row.category !== 'string' ||
             !['Yes', 'No'].includes(row.active) || typeof row.icon !== 'string' || typeof row.class !== 'string' ||
-            !/^\d+$/.test(String(row.sort_order)) || Number(row.sort_order) > 65535) throw new Error('Invalid category data.');
+            !validSortOrder(row.sort_order)) throw new Error('Invalid category data.');
         byId.set(row.category_id, row);
       }
       for (const row of rows) {
@@ -98,9 +101,7 @@
         if (!children.has(row.parent_id)) children.set(row.parent_id, []);
         children.get(row.parent_id).push(row);
       }
-      for (const group of children.values()) group.sort((a, b) =>
-        (this.sort === 'custom' ? Number(a.sort_order) - Number(b.sort_order) : 0) ||
-        a.category.localeCompare(b.category) || a.category_id.localeCompare(b.category_id));
+      for (const group of children.values()) group.sort(compareCategories);
       this.nodes.clear();
       let deepest = 0;
       const list = (parent, depth) => {

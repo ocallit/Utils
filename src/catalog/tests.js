@@ -68,6 +68,42 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     if (dialog.dlg.open) throw new Error(`Close button did not close the dialog (busy: ${dialog.busy})`);
   }
 
+  QUnit.test('tag names are limited to 32 characters in the form and mock API', async function (assert) {
+    const dialog = await openDialog(this);
+    assert.strictEqual(dialog.elInput.maxLength, 32, 'new tag input is limited to 32');
+    rowNamed(dialog, 'question').querySelector('[data-act="edit"]').click();
+    assert.strictEqual(dialog.dlg.querySelector('.cd-edit').maxLength, 32, 'rename input is limited to 32');
+
+    const post = (action, body) => this.win.fetch(`./api/tag?action=${action}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    }).then(response => response.json());
+    assert.true((await post('insert', { tag: 'a'.repeat(32) })).result, '32 characters are accepted');
+    assert.false((await post('insert', { tag: 'b'.repeat(33) })).result, 'insert rejects 33 characters');
+    assert.false((await post('update', { tag_id: 5, tag: 'b'.repeat(33) })).result, 'rename rejects 33 characters');
+    assert.false((await post('insert', { tag: 'ÚRGENT' })).result, 'duplicates ignore case and accents');
+  });
+
+  QUnit.test('writes send enum values without version checks', async function (assert) {
+    const requests = [];
+    const mockFetch = this.win.fetch;
+    this.win.fetch = async (...args) => {
+      const action = new URL(args[0], this.win.location.href).searchParams.get('action');
+      if (action !== 'list') requests.push({ action, body: JSON.parse(args[1].body) });
+      const response = await mockFetch(...args);
+      if (action !== 'list') return response;
+      const reply = await response.json();
+      reply.meta.versionField = 'version';
+      reply.tag.forEach(row => { row.version = 1; });
+      return new this.win.Response(JSON.stringify(reply), { status: response.status, headers: response.headers });
+    };
+    const dialog = await openDialog(this);
+    await write(dialog, () => change(this.win, rowNamed(dialog, 'question').querySelector('[data-field="active"]'), false));
+    assert.deepEqual(requests[0].body, { tag_id: 5, active: 'No' }, 'update sends the enum and no version');
+    rowNamed(dialog, 'question').querySelector('[data-act="delete"]').click();
+    await write(dialog, () => dialog.msgOk.click());
+    assert.deepEqual(requests[1].body, { tag_id: 5 }, 'delete sends no version');
+  });
+
   QUnit.test('hosting buttons open separate catalogs and create new dialogs', async function (assert) {
     const tagButton = this.doc.querySelector('[data-catalog="./api/tag"][data-mode="R/W"]:not([data-reorder])');
     const categoryButton = this.doc.querySelector('[data-catalog="./api/category"]');
@@ -264,7 +300,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     await changed;
   });
 
-  QUnit.test('Escape closes immediately while a rename is being saved', async function (assert) {
+  QUnit.test('Escape does not close during a rename write, while the Close button does', async function (assert) {
     const mockFetch = this.win.fetch;
     let releaseWrite;
     const gate = new Promise(resolve => { releaseWrite = resolve; });
@@ -279,25 +315,43 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     dialog.dlg.querySelector('[data-act="save"]').click();
     const cancel = new this.win.Event('cancel', { cancelable: true });
     dialog.dlg.dispatchEvent(cancel);
-    assert.notOk(dialog.dlg.isConnected, 'Escape removes the dialog during the write');
+    dialog.dlg.dispatchEvent(new this.win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.ok(cancel.defaultPrevented, 'cancel event is prevented');
+    assert.ok(dialog.dlg.open && dialog.dlg.isConnected, 'Escape does not close the dialog during the write');
+    closeFromButton(dialog);
+    assert.notOk(dialog.dlg.isConnected, 'Close button removes the dialog during the write');
     releaseWrite();
     await changed;
     const reopened = await openDialog(this);
     assert.ok(rowNamed(reopened, 'New question'), 'rename still completes after the dialog closes');
   });
 
-  QUnit.test('Escape destroys the dialog and missing options use defaults', async function (assert) {
+  QUnit.test('clicking outside and Escape do not close; only X and Close buttons do, and missing options use defaults', async function (assert) {
     const button = this.doc.createElement('button');
     button.dataset.catalog = './api/tag';
     this.doc.body.append(button);
     const dialog = await openFromButton(this, button);
     assert.ok(dialog.elAdd.hidden, 'missing mode defaults to read-only');
+    assert.strictEqual(dialog.dlg.getAttribute('closedby'), 'none', 'dialog disallows light-dismiss/Escape closing');
+
+    dialog.dlg.dispatchEvent(new this.win.MouseEvent('click', { bubbles: true, clientX: 0, clientY: 0 }));
+    assert.ok(dialog.dlg.open && dialog.dlg.isConnected, 'clicking outside does not close the dialog');
+
+    const esc = new this.win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    dialog.dlg.dispatchEvent(esc);
     const cancel = new this.win.Event('cancel', { cancelable: true });
     dialog.dlg.dispatchEvent(cancel);
-    assert.ok(cancel.defaultPrevented, 'widget handles Escape');
-    assert.notOk(dialog.dlg.isConnected, 'main dialog is removed');
+    assert.ok(esc.defaultPrevented && cancel.defaultPrevented, 'Escape is intercepted');
+    assert.ok(dialog.dlg.open && dialog.dlg.isConnected, 'Escape does not close the dialog');
+
+    dialog.dlg.querySelector('.cd-foot [data-act="close"]').click();
+    assert.notOk(dialog.dlg.isConnected, 'footer Close button removes the main dialog');
     assert.strictEqual(this.doc.querySelectorAll('dialog.cd-msg').length, 0, 'message dialog is removed');
     assert.notOk(this.doc.documentElement.classList.contains('cd-lock'), 'page scroll lock is released');
+
+    const dialog2 = await openFromButton(this, button);
+    dialog2.dlg.querySelector('.cd-head [data-act="close"]').click();
+    assert.notOk(dialog2.dlg.isConnected, 'header X button removes the main dialog');
   });
 
   QUnit.test('a late list response cannot revive a closed dialog', async function (assert) {
@@ -387,7 +441,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     let dialog = await openDialog(this);
     await write(dialog, () => change(this.win, rowNamed(dialog, 'question').querySelector('[data-field="active"]'), false));
     assert.notOk(rowNamed(dialog, 'question').querySelector('[data-field="active"]').checked, 'active can be set to no');
-    assert.strictEqual(rowNamed(dialog, 'question').dataset.active, 'false', 'row reflects the inactive value');
+    assert.strictEqual(rowNamed(dialog, 'question').dataset.active, 'No', 'row reflects the inactive value');
     change(this.win, dialog.elFilter, 'no');
     assert.deepEqual(names(dialog), ['docs', 'question'], 'inactive filter includes the changed item');
     dialog.destroy();
@@ -396,7 +450,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
 
     await write(dialog, () => change(this.win, rowNamed(dialog, 'question').querySelector('[data-field="active"]'), true));
     assert.ok(rowNamed(dialog, 'question').querySelector('[data-field="active"]').checked, 'active can be set to yes');
-    assert.strictEqual(rowNamed(dialog, 'question').dataset.active, 'true', 'row reflects the active value');
+    assert.strictEqual(rowNamed(dialog, 'question').dataset.active, 'Yes', 'row reflects the active value');
     change(this.win, dialog.elFilter, 'yes');
     assert.ok(rowNamed(dialog, 'question'), 'active filter includes the changed item');
     dialog.destroy();
@@ -431,11 +485,12 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
         { key: 'exact_decimal', type: 'number', label: 'Exact' },
         { key: 'whole', type: 'number', label: 'Whole' },
         { key: 'amount', type: 'number', label: 'Amount' },
-        { key: 'small', type: 'number', label: 'Small' }
+        { key: 'small', type: 'number', label: 'Small' },
+        { key: 'sci_str', type: 'number', label: 'Sci' }
       );
       Object.assign(reply[reply.meta.listKey][0], {
         large_count: '9007199254740993', exact_decimal: '-12345.678900',
-        whole: 1234567, amount: 1234.5, small: 1e-7
+        whole: 1234567, amount: 1234.5, small: 1e-7, sci_str: '0.05e1'
       });
       return new this.win.Response(JSON.stringify(reply), { status: response.status, headers: response.headers });
     };
@@ -447,7 +502,8 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     assert.ok(details.includes('Exact: -12,345.678900'), 'decimal string retains its digits and trailing zeros');
     assert.ok(details.includes('Whole: 1,234,567'), 'integer uses thousands separators without decimals');
     assert.ok(details.includes('Amount: 1,234.5'), 'number uses a period as its decimal separator');
-    assert.ok(details.includes('Small: 0.0000001'), 'a number expressed in scientific notation is displayed accurately');
+    assert.ok(details.includes('Small: 1e-7'), 'scientific notation number is displayed as a string');
+    assert.ok(details.includes('Sci: 0.05e1'), 'scientific notation string is displayed verbatim');
     const values = dialog.items.find(item => item.name === 'urgent').f;
     assert.strictEqual(values.large_count, '9007199254740993', 'large value remains a string');
     assert.strictEqual(values.exact_decimal, '-12345.678900', 'decimal value remains an unchanged string');
@@ -455,7 +511,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     assert.strictEqual(values.amount, 1234.5, 'decimal remains a number');
   });
 
-  QUnit.test('accepts underscore field keys and ignores hyphenated keys', async function (assert) {
+  QUnit.test('accepts lowercase snake_case field keys and ignores uppercase or hyphenated keys', async function (assert) {
     const mockFetch = this.win.fetch;
     this.win.fetch = async (...args) => {
       const response = await mockFetch(...args);
@@ -463,17 +519,20 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
       const reply = await response.json();
       reply.meta.fields.push(
         { key: 'created_by', type: 'text', label: 'Created by' },
-        { key: 'created-by', type: 'text', label: 'Invalid key' }
+        { key: 'createdBy', type: 'text', label: 'Camel key' },
+        { key: 'created-by', type: 'text', label: 'Hyphen key' }
       );
-      Object.assign(reply[reply.meta.listKey][0], { created_by: 'Alice', 'created-by': 'Bob' });
+      Object.assign(reply[reply.meta.listKey][0], { created_by: 'Alice', createdBy: 'Carol', 'created-by': 'Bob' });
       return new this.win.Response(JSON.stringify(reply), { status: response.status, headers: response.headers });
     };
     const dialog = await openDialog(this);
     const row = rowNamed(dialog, 'urgent');
     row.querySelector('.cd-name').click();
-    assert.ok(dialog.elDetails.textContent.includes('Created by: Alice'), 'underscore field is displayed');
-    assert.strictEqual(row.getAttribute('data-created_by'), 'Alice', 'underscore field is available on the row');
-    assert.notOk(dialog.elDetails.textContent.includes('Invalid key'), 'hyphenated field is ignored');
+    assert.ok(dialog.elDetails.textContent.includes('Created by: Alice'), 'lowercase snake_case field is displayed');
+    assert.strictEqual(row.getAttribute('data-created_by'), 'Alice', 'lowercase snake_case field is set as data-created_by');
+    assert.notOk(dialog.elDetails.textContent.includes('Camel key'), 'camelCase field is ignored');
+    assert.notOk(dialog.fields.some(field => field.key === 'createdBy'), 'uppercase camelCase key is rejected');
+    assert.notOk(dialog.elDetails.textContent.includes('Hyphen key'), 'hyphenated field is ignored');
     assert.notOk(dialog.fields.some(field => field.key === 'created-by'), 'hyphenated key is rejected');
   });
 
@@ -529,5 +588,422 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     dialog.destroy();
     dialog = await openDialog(this);
     assert.notOk(rowNamed(dialog, 'question'), 'item stays deleted after reopening');
+  });
+
+  QUnit.test('disables search and filter controls while a write is in flight', async function (assert) {
+    const mockFetch = this.win.fetch;
+    let releaseWrite;
+    let writeStarted;
+    const started = new Promise(resolve => { writeStarted = resolve; });
+    const gate = new Promise(resolve => { releaseWrite = resolve; });
+    this.win.fetch = async (...args) => {
+      if (new URL(args[0], this.win.location.href).searchParams.get('action') === 'insert') {
+        writeStarted();
+        await gate;
+      }
+      return mockFetch(...args);
+    };
+
+    const dialog = await openDialog(this);
+    const changed = new Promise(resolve => this.doc.addEventListener('catalogchange', resolve, { once: true }));
+    dialog.elInput.value = 'Busy lock';
+    dialog.elAdd.querySelector('button').click();
+    await started;
+
+    assert.ok(dialog.elSearchBar.inert, 'search bar is inert during a write');
+    assert.ok(dialog.elBody.inert, 'body is inert during a write');
+    assert.ok(dialog.elRefresh.disabled, 'refresh button is disabled during a write');
+    dialog.elSearch.value = 'bug';
+    dialog.elSearch.dispatchEvent(new this.win.Event('input', { bubbles: true }));
+    change(this.win, dialog.elFilter, 'no');
+    assert.strictEqual(dialog.filter, '', 'search input is ignored while busy');
+    assert.strictEqual(dialog.boolFilter, '', 'filter change is ignored while busy');
+    assert.deepEqual(names(dialog), ['urgent', 'bug', 'feature', 'docs', 'question'], 'list is not rebuilt mid-write');
+
+    releaseWrite();
+    await changed;
+    assert.notOk(dialog.elSearchBar.inert, 'search bar re-enables after the write');
+    assert.notOk(dialog.elBody.inert, 'body re-enables after the write');
+    assert.notOk(dialog.elRefresh.disabled, 'refresh button re-enables after the write');
+    dialog.elSearch.value = 'Busy';
+    dialog.elSearch.dispatchEvent(new this.win.Event('input', { bubbles: true }));
+    assert.deepEqual(names(dialog), ['Busy lock'], 'search works again once idle');
+  });
+
+  QUnit.test('disables search and add while editing and re-enables on cancel, Escape, or save', async function (assert) {
+    const requests = [];
+    const mockFetch = this.win.fetch;
+    this.win.fetch = (...args) => {
+      requests.push(new URL(args[0], this.win.location.href).searchParams.get('action'));
+      return mockFetch(...args);
+    };
+
+    const dialog = await openDialog(this);
+    rowNamed(dialog, 'question').querySelector('[data-act="edit"]').click();
+    assert.ok(dialog.elSearchBar.inert, 'search bar is inert while editing');
+    assert.ok(dialog.elAdd.inert, 'add strip is inert while editing');
+    assert.notOk(dialog.elBody.inert, 'list remains interactive while editing');
+
+    dialog.elSearch.value = 'bug';
+    dialog.elSearch.dispatchEvent(new this.win.Event('input', { bubbles: true }));
+    change(this.win, dialog.elFilter, 'no');
+    dialog.elInput.value = 'Blocked add';
+    dialog.elAdd.dispatchEvent(new this.win.Event('submit', { bubbles: true, cancelable: true }));
+    assert.strictEqual(dialog.filter, '', 'search is ignored while editing');
+    assert.strictEqual(dialog.boolFilter, '', 'filter is ignored while editing');
+    assert.deepEqual(requests, ['list'], 'add submit does not send a request while editing');
+
+    dialog.dlg.querySelector('[data-act="cancel"]').click();
+    assert.notOk(dialog.elSearchBar.inert, 'search bar re-enables on cancel');
+    assert.notOk(dialog.elAdd.inert, 'add strip re-enables on cancel');
+
+    rowNamed(dialog, 'question').querySelector('[data-act="edit"]').click();
+    assert.ok(dialog.elSearchBar.inert && dialog.elAdd.inert, 'locks engage again on re-edit');
+    dialog.dlg.dispatchEvent(new this.win.Event('cancel', { cancelable: true }));
+    assert.notOk(dialog.elSearchBar.inert, 'search bar re-enables on Escape');
+    assert.notOk(dialog.elAdd.inert, 'add strip re-enables on Escape');
+
+    rowNamed(dialog, 'question').querySelector('[data-act="edit"]').click();
+    dialog.dlg.querySelector('.cd-edit').value = 'admin';
+    const refused = new Promise(resolve => this.doc.addEventListener('catalogerror', resolve, { once: true }));
+    dialog.dlg.querySelector('[data-act="save"]').click();
+    await refused;
+    assert.ok(dialog.msgDlg.open, 'server refusal is shown');
+    assert.ok(dialog.elSearchBar.inert, 'search bar stays inert after a refused save');
+    assert.ok(dialog.elAdd.inert, 'add strip stays inert after a refused save');
+    dialog.msgOk.click();
+    await new Promise(resolve => this.win.setTimeout(resolve, 0));
+    assert.ok(dialog.elSearchBar.inert && dialog.elAdd.inert, 'controls remain inert until edit finishes');
+
+    dialog.dlg.querySelector('.cd-edit').value = 'inquiry';
+    await write(dialog, () => dialog.dlg.querySelector('[data-act="save"]').click());
+    assert.notOk(dialog.elSearchBar.inert, 'search bar re-enables after saving');
+    assert.notOk(dialog.elAdd.inert, 'add strip re-enables after saving');
+  });
+
+  QUnit.test('recovers focus when toggling a field filters a row out of view', async function (assert) {
+    const dialog = await openDialog(this);
+    change(this.win, dialog.elFilter, 'yes');
+    assert.deepEqual(names(dialog), ['urgent', 'bug', 'feature', 'question'], 'active filter shows active rows');
+
+    await write(dialog, () => change(this.win, rowNamed(dialog, 'bug').querySelector('[data-field="active"]'), false));
+    await new Promise(resolve => this.win.setTimeout(resolve, 0));
+    assert.notOk(rowNamed(dialog, 'bug'), 'deactivated row leaves the active view');
+    assert.strictEqual(
+      this.doc.activeElement,
+      rowNamed(dialog, 'feature').querySelector('[data-field="active"]'),
+      'focus moves to the same field on the neighboring row'
+    );
+
+    change(this.win, dialog.elFilter, 'no');
+    assert.deepEqual(names(dialog), ['bug', 'docs'], 'inactive filter shows the two inactive rows');
+    await write(dialog, () => change(this.win, rowNamed(dialog, 'bug').querySelector('[data-field="active"]'), true));
+    await new Promise(resolve => this.win.setTimeout(resolve, 0));
+    assert.strictEqual(
+      this.doc.activeElement,
+      rowNamed(dialog, 'docs').querySelector('[data-field="active"]'),
+      'focus moves to the remaining inactive row'
+    );
+
+    await write(dialog, () => change(this.win, rowNamed(dialog, 'docs').querySelector('[data-field="active"]'), true));
+    await new Promise(resolve => this.win.setTimeout(resolve, 0));
+    assert.strictEqual(rows(dialog).length, 0, 'last matching row is filtered out');
+    assert.strictEqual(this.doc.activeElement, dialog.elFilter, 'focus falls back to the active filter dropdown');
+  });
+
+  QUnit.test('recovers focus when renaming a row filters it out of search', async function (assert) {
+    const dialog = await openDialog(this);
+    dialog.elSearch.value = 'u';
+    dialog.elSearch.dispatchEvent(new this.win.Event('input', { bubbles: true }));
+    assert.deepEqual(names(dialog), ['urgent', 'bug', 'feature', 'question'], 'search matches four items');
+
+    rowNamed(dialog, 'bug').querySelector('[data-act="edit"]').click();
+    dialog.dlg.querySelector('.cd-edit').value = 'defect';
+    await write(dialog, () => dialog.dlg.querySelector('[data-act="save"]').click());
+    await new Promise(resolve => this.win.setTimeout(resolve, 0));
+    assert.notOk(rowNamed(dialog, 'defect'), 'renamed item no longer matches search');
+    assert.strictEqual(
+      this.doc.activeElement,
+      rowNamed(dialog, 'feature').querySelector('[data-act="edit"]'),
+      'focus moves to the neighboring row edit button'
+    );
+
+    dialog.elSearch.value = 'defect';
+    dialog.elSearch.dispatchEvent(new this.win.Event('input', { bubbles: true }));
+    assert.deepEqual(names(dialog), ['defect'], 'only the renamed item matches');
+
+    rowNamed(dialog, 'defect').querySelector('[data-act="edit"]').click();
+    dialog.dlg.querySelector('.cd-edit').value = 'patch';
+    await write(dialog, () => dialog.dlg.querySelector('[data-act="save"]').click());
+    await new Promise(resolve => this.win.setTimeout(resolve, 0));
+    assert.strictEqual(rows(dialog).length, 0, 'last search match is filtered out');
+    assert.notOk(dialog.elSearchBar.inert, 'search bar is unlocked before focusing');
+    assert.strictEqual(this.doc.activeElement, dialog.elSearch, 'focus falls back to the search input');
+  });
+
+  QUnit.test('drags only by the handle so item names stay selectable and copyable', async function (assert) {
+    const dialog = await openDialog(this);
+    assert.ok(rows(dialog).every(row => !row.draggable), 'rows themselves are not draggable');
+    assert.ok(rows(dialog).every(row => row.querySelector('.cd-handle').draggable), 'drag handles are draggable');
+
+    const nameEl = rowNamed(dialog, 'urgent').querySelector('.cd-name');
+    const range = this.doc.createRange();
+    range.selectNodeContents(nameEl);
+    const sel = this.win.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    assert.strictEqual(sel.toString(), 'urgent', 'item name text can be selected for copying');
+
+    const nameDrag = new this.win.Event('dragstart', { bubbles: true, cancelable: true });
+    nameEl.dispatchEvent(nameDrag);
+    assert.strictEqual(dialog.dragId, null, 'dragging the item name does not start a row reorder');
+
+    const bugRow = rowNamed(dialog, 'bug');
+    const urgentRow = rowNamed(dialog, 'urgent');
+    const handle = bugRow.querySelector('.cd-handle');
+    const dt = new this.win.DataTransfer();
+    const start = new this.win.DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt });
+    handle.dispatchEvent(start);
+    assert.strictEqual(dialog.dragId, bugRow.dataset.id, 'dragging the handle starts a row reorder');
+
+    const rect = urgentRow.getBoundingClientRect();
+    await write(dialog, () => {
+      urgentRow.dispatchEvent(new this.win.DragEvent('dragover', { bubbles: true, cancelable: true, clientY: rect.top + 1, dataTransfer: dt }));
+      urgentRow.dispatchEvent(new this.win.DragEvent('drop', { bubbles: true, cancelable: true, clientY: rect.top + 1, dataTransfer: dt }));
+    });
+    assert.deepEqual(names(dialog), ['bug', 'urgent', 'feature', 'docs', 'question'], 'dropping reorders the row');
+
+    dialog.elSearch.value = 'bug';
+    dialog.elSearch.dispatchEvent(new this.win.Event('input', { bubbles: true }));
+    assert.notOk(rowNamed(dialog, 'bug').querySelector('.cd-handle').draggable, 'drag handle is disabled while filtered');
+  });
+
+  QUnit.test('read-only rows support keyboard selection, metadata viewing, and text copying', async function (assert) {
+    const dialog = await openDialog(this, 'R/O');
+    const visible = rows(dialog);
+    assert.strictEqual(visible[0].tabIndex, 0, 'first read-only row is reachable by Tab');
+    assert.ok(visible.slice(1).every(r => r.tabIndex === -1), 'other rows use roving tabindex -1');
+
+    visible[0].focus();
+    assert.ok(visible[0].classList.contains('cd-selected'), 'focusing a read-only row selects it');
+    assert.ok(dialog.elDetails.textContent.startsWith('urgent · Registered:'), 'metadata details appear for the focused row');
+
+    visible[0].dispatchEvent(new this.win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    assert.strictEqual(this.doc.activeElement, visible[1], 'ArrowDown moves focus to the next read-only row');
+    assert.strictEqual(visible[1].tabIndex, 0, 'roving tabindex follows the selected row');
+    assert.strictEqual(visible[0].tabIndex, -1, 'previous row leaves the Tab stop');
+    assert.ok(dialog.elDetails.textContent.startsWith('bug · Registered:'), 'metadata updates on arrow navigation');
+
+    visible[1].dispatchEvent(new this.win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    assert.strictEqual(dialog.editingId, null, 'Enter does not edit in read-only mode');
+
+    const sel = this.win.getSelection();
+    const nameRange = this.doc.createRange();
+    nameRange.selectNodeContents(visible[1].querySelector('.cd-name'));
+    sel.removeAllRanges();
+    sel.addRange(nameRange);
+    assert.strictEqual(sel.toString(), 'bug', 'read-only row name can be selected and copied');
+
+    const detailsRange = this.doc.createRange();
+    detailsRange.selectNodeContents(dialog.elDetails);
+    sel.removeAllRanges();
+    sel.addRange(detailsRange);
+    assert.ok(sel.toString().includes('Used by: 7'), 'read-only metadata text can be selected and copied');
+  });
+
+  QUnit.test('removes up/down tabstops and supports Enter edit, Alt+Arrow reorder, and Ctrl+F search without F2', async function (assert) {
+    const dialog = await openDialog(this);
+    const moveButtons = [...dialog.dlg.querySelectorAll('[data-act="up"], [data-act="down"]')];
+    assert.ok(moveButtons.length > 0, 'move buttons exist');
+    assert.ok(moveButtons.every(b => b.tabIndex === -1), 'up/down buttons are removed from Tab order');
+
+    const bugRow = rowNamed(dialog, 'bug');
+    bugRow.focus();
+    bugRow.dispatchEvent(new this.win.KeyboardEvent('keydown', { key: 'F2', bubbles: true, cancelable: true }));
+    assert.strictEqual(dialog.editingId, null, 'F2 does not start editing');
+
+    bugRow.dispatchEvent(new this.win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    assert.strictEqual(dialog.editingId, bugRow.dataset.id, 'Enter on a focused row starts editing');
+    const ctrlFEditing = new this.win.KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true });
+    dialog.dlg.dispatchEvent(ctrlFEditing);
+    assert.ok(ctrlFEditing.defaultPrevented, 'Ctrl+F is captured while open');
+    assert.notStrictEqual(this.doc.activeElement, dialog.elSearch, 'Ctrl+F does not focus inert search while editing');
+    dialog.dlg.dispatchEvent(new this.win.Event('cancel', { cancelable: true }));
+
+    rowNamed(dialog, 'bug').focus();
+    await write(dialog, () => {
+      rowNamed(dialog, 'bug').dispatchEvent(new this.win.KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true, cancelable: true }));
+    });
+    await new Promise(resolve => this.win.setTimeout(resolve, 0));
+    assert.deepEqual(names(dialog), ['bug', 'urgent', 'feature', 'docs', 'question'], 'Alt+ArrowUp moves the row up');
+    assert.strictEqual(this.doc.activeElement, rowNamed(dialog, 'bug'), 'focus stays on the moved row');
+
+    await write(dialog, () => {
+      rowNamed(dialog, 'bug').dispatchEvent(new this.win.KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }));
+    });
+    await new Promise(resolve => this.win.setTimeout(resolve, 0));
+    assert.deepEqual(names(dialog), ['urgent', 'bug', 'feature', 'docs', 'question'], 'Alt+ArrowDown moves the row down');
+
+    const ctrlF = new this.win.KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true });
+    rowNamed(dialog, 'bug').dispatchEvent(ctrlF);
+    assert.ok(ctrlF.defaultPrevented, 'Ctrl+F prevents browser find');
+    assert.strictEqual(this.doc.activeElement, dialog.elSearch, 'Ctrl+F focuses the search input');
+  });
+
+  QUnit.test('refresh button cancels an active edit, clears search, and reloads from the server', async function (assert) {
+    const dialog = await openDialog(this);
+    assert.notOk(dialog.elRefresh.disabled, 'refresh button is enabled after initial load');
+
+    await this.win.fetch('./api/tag?action=insert', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag: 'remote' })
+    });
+    assert.notOk(rowNamed(dialog, 'remote'), 'remote change is not yet in the dialog');
+
+    dialog.elSearch.value = 'question';
+    dialog.elSearch.dispatchEvent(new this.win.Event('input', { bubbles: true }));
+    rowNamed(dialog, 'question').querySelector('[data-act="edit"]').click();
+    dialog.dlg.querySelector('.cd-edit').value = 'unsaved edit';
+    assert.ok(dialog.elSearchBar.inert && dialog.elAdd.inert, 'editing locks search and add');
+
+    await dialog.refresh();
+    assert.strictEqual(dialog.editingId, null, 'refresh cancels the active edit');
+    assert.strictEqual(dialog.filter, '', 'refresh clears the search filter');
+    assert.strictEqual(dialog.elSearch.value, '', 'refresh clears the search input');
+    assert.notOk(dialog.elSearchBar.inert || dialog.elAdd.inert, 'search and add unlock after refresh');
+    assert.ok(rowNamed(dialog, 'remote'), 'refresh loads new server rows');
+    assert.ok(rowNamed(dialog, 'question'), 'unsaved edit was discarded');
+    assert.strictEqual(this.doc.activeElement, dialog.elRefresh, 'focus returns to the refresh button');
+
+    const mockFetch = this.win.fetch;
+    this.win.console.error = () => {};
+    this.win.fetch = async () => new this.win.Response('err', { status: 500 });
+    rowNamed(dialog, 'question').querySelector('[data-act="edit"]').click();
+    const refreshing = dialog.refresh();
+    await new Promise(resolve => this.win.setTimeout(resolve, 30));
+    assert.notOk(dialog.dlg.querySelector('.cd-edit'), 'edit row repaints back to normal immediately before error dialog closes');
+    assert.ok(dialog.msgDlg.open, 'refresh error is shown to the user');
+    dialog.msgOk.click();
+    await refreshing;
+    this.win.fetch = mockFetch;
+    assert.ok(dialog.dlg.open, 'refresh failure keeps the dialog open');
+    assert.strictEqual(dialog.editingId, null, 'edit remains cancelled after a failed refresh');
+    assert.strictEqual(this.doc.activeElement, dialog.elRefresh, 'focus returns to refresh button after error');
+  });
+
+  QUnit.test('blocks editing or modifying another row until Save or Cancel', async function (assert) {
+    const requests = [];
+    const mockFetch = this.win.fetch;
+    this.win.fetch = (...args) => {
+      requests.push(new URL(args[0], this.win.location.href).searchParams.get('action'));
+      return mockFetch(...args);
+    };
+
+    const dialog = await openDialog(this);
+    const questionId = rowNamed(dialog, 'question').dataset.id;
+    rowNamed(dialog, 'question').querySelector('[data-act="edit"]').click();
+
+    const bugRow = rowNamed(dialog, 'bug');
+    const editingRow = dialog.dlg.querySelector(`li[data-id="${questionId}"]`);
+    assert.ok(bugRow.inert, 'other rows are inert while editing a row');
+    assert.notOk(editingRow.inert, 'the row being edited stays interactive');
+
+    bugRow.querySelector('[data-act="edit"]').click();
+    bugRow.querySelector('.cd-name').dispatchEvent(new this.win.MouseEvent('dblclick', { bubbles: true }));
+    bugRow.querySelector('[data-act="delete"]').click();
+    change(this.win, bugRow.querySelector('[data-field="active"]'), false);
+
+    assert.strictEqual(dialog.editingId, questionId, 'cannot switch edit to another row while editing');
+    assert.notOk(dialog.msgDlg.open, 'cannot trigger delete on another row while editing');
+    assert.deepEqual(requests, ['list'], 'no write requests sent for other rows while editing');
+
+    dialog.dlg.querySelector('[data-act="cancel"]').click();
+    assert.notOk(rowNamed(dialog, 'bug').inert, 'other rows unlock after Cancel');
+
+    const bugId = rowNamed(dialog, 'bug').dataset.id;
+    rowNamed(dialog, 'bug').querySelector('[data-act="edit"]').click();
+    assert.strictEqual(dialog.editingId, bugId, 'another row can be edited after Cancel');
+    dialog.dlg.querySelector('.cd-edit').value = 'defect';
+    await write(dialog, () => dialog.dlg.querySelector('[data-act="save"]').click());
+    assert.ok(rows(dialog).every(r => !r.inert), 'all rows unlock after Save');
+  });
+
+  QUnit.test('API URLs with existing query parameters keep POST and append action cleanly', async function (assert) {
+    const calls = [];
+    const mockFetch = this.win.fetch;
+    this.win.fetch = (input, init) => {
+      calls.push({ url: String(input), method: init.method });
+      return mockFetch(input, init);
+    };
+
+    const dialog = await openDialog(this, 'R/W', './api/tag?tenant=acme&v=2');
+    dialog.elInput.value = 'Query test';
+    await write(dialog, () => dialog.elAdd.querySelector('button').click());
+
+    assert.strictEqual(calls.length, 2, 'sent list and insert calls');
+    assert.ok(calls.every(c => c.method === 'POST'), 'all calls including list use POST');
+    assert.ok(calls.every(c => (c.url.match(/\?/g) || []).length === 1), 'no URL contains multiple question marks');
+    const listUrl = new this.win.URL(calls[0].url, this.win.location.href);
+    const insertUrl = new this.win.URL(calls[1].url, this.win.location.href);
+    assert.strictEqual(listUrl.searchParams.get('tenant'), 'acme', 'preserves existing query params on list');
+    assert.strictEqual(listUrl.searchParams.get('action'), 'list', 'sets action=list');
+    assert.strictEqual(insertUrl.searchParams.get('tenant'), 'acme', 'preserves existing query params on insert');
+    assert.strictEqual(insertUrl.searchParams.get('action'), 'insert', 'sets action=insert');
+  });
+
+  QUnit.test('applies database css class to the tag name span in both R/O and R/W modes', async function (assert) {
+    const ro = await openDialog(this, 'R/O');
+    const roUrgent = rowNamed(ro, 'urgent').querySelector('.cd-name');
+    const roFeature = rowNamed(ro, 'feature').querySelector('.cd-name');
+    assert.ok(roUrgent.classList.contains('red'), 'R/O tag name span has its css class');
+    assert.strictEqual(this.win.getComputedStyle(roUrgent).backgroundColor, 'rgb(254, 226, 226)', 'R/O tag renders with designer class background');
+    assert.strictEqual(roFeature.className, 'cd-name', 'empty css adds no extra class');
+    ro.destroy();
+
+    const rw = await openDialog(this, 'R/W');
+    assert.ok(rowNamed(rw, 'urgent').querySelector('.cd-name').classList.contains('red'), 'R/W tag name span has its css class');
+    await write(rw, () => change(this.win, rowNamed(rw, 'feature').querySelector('[data-field="css"]'), 'blue'));
+    const rwFeature = rowNamed(rw, 'feature').querySelector('.cd-name');
+    assert.ok(rwFeature.classList.contains('blue'), 'changing the dropdown applies the new css class to the tag name span');
+    assert.strictEqual(this.win.getComputedStyle(rwFeature).backgroundColor, 'rgb(219, 234, 254)', 'updated tag renders in the new class');
+    rw.destroy();
+
+    const mockFetch = this.win.fetch;
+    this.win.fetch = async (...args) => {
+      const response = await mockFetch(...args);
+      if (new URL(args[0], this.win.location.href).searchParams.get('action') !== 'list') return response;
+      const reply = await response.json();
+      reply.tag[0].css = 'badge red cd-hack cd';
+      return new this.win.Response(JSON.stringify(reply), { status: response.status, headers: response.headers });
+    };
+    const multi = await openDialog(this, 'R/O');
+    const span = rowNamed(multi, 'urgent').querySelector('.cd-name');
+    assert.ok(span.classList.contains('badge') && span.classList.contains('red'), 'supports multiple space-separated css classes');
+    assert.notOk(span.classList.contains('cd-hack') || span.classList.contains('cd'), 'skips cd/cd-* tokens to protect widget classes');
+  });
+
+  QUnit.test('scopes widget CSS to dialog.cd so host page elements are unaffected', async function (assert) {
+    const stray = this.doc.createElement('div');
+    stray.className = 'cd-row';
+    stray.textContent = 'Host content';
+    this.doc.body.append(stray);
+    const style = this.win.getComputedStyle(stray);
+    assert.strictEqual(style.display, 'block', 'host element with .cd-row does not receive widget flex layout');
+    assert.strictEqual(style.borderTopStyle, 'none', 'host element with .cd-row does not receive widget border');
+  });
+
+  QUnit.test('shows since in the status bar by default when rows include it without meta.fields', async function (assert) {
+    const mockFetch = this.win.fetch;
+    this.win.fetch = async (...args) => {
+      const response = await mockFetch(...args);
+      if (new URL(args[0], this.win.location.href).searchParams.get('action') !== 'list') return response;
+      const reply = await response.json();
+      reply.category[0].since = '2026-01-15';
+      return new this.win.Response(JSON.stringify(reply), { status: response.status, headers: response.headers });
+    };
+    const dialog = await openDialog(this, 'R/O', './api/category');
+    const expectedDate = new this.win.Date('2026-01-15').toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
+    assert.notOk(dialog.elDetails.hidden, 'status bar is visible by default when rows include since');
+    rowNamed(dialog, 'Hardware').querySelector('.cd-name').click();
+    assert.strictEqual(dialog.elDetails.textContent, `Hardware · Since: ${expectedDate}`, 'since is formatted and shown in the status bar by default');
   });
 });

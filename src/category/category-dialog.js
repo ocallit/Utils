@@ -11,14 +11,20 @@
     node.append(...children);
     return node;
   }
+  const nameCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+  const validSortOrder = value => (typeof value === 'number' || typeof value === 'string') && /^\d+$/.test(String(value)) && Number(value) <= 65535;
+  const compareCategories = (a, b) => Number(a.sort_order) - Number(b.sort_order) || nameCollator.compare(a.category, b.category) || (a.category_id < b.category_id ? -1 : a.category_id > b.category_id ? 1 : 0);
+  const normalizeRow = row => {
+    if ('sort_order' in row && !validSortOrder(row.sort_order)) throw new Error('invalid sort order');
+    return 'sort_order' in row ? { ...row, sort_order: Number(row.sort_order) } : row;
+  };
   const FIELD_TYPES = ['bool', 'select', 'text', 'date', 'datetime', 'number'];
   const fold = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   class CategoryDialog {
     static count = 0;
     static locks = 0;
     constructor(options) {
-      this.o = { mode: 'R/O', sort: 'alphabetical', reorder: true, timeoutMs: 15000, ...options };
-      this.o.sort = this.o.sort === 'custom' ? 'custom' : 'alphabetical';
+      this.o = { mode: 'R/O', reorder: true, timeoutMs: 15000, ...options };
       this.o.mode = this.o.mode === 'R/W' ? 'R/W' : 'R/O';
       this.uid = `category-${++CategoryDialog.count}`;
       this.listeners = new AbortController(); this.modalLocks = new Set();
@@ -134,7 +140,7 @@
         const reply = await this.request('list', { mode: this.o.mode });
         if (!this.active) return;
         if (!reply || !Array.isArray(reply.category) || !this.validTree(reply.category)) throw new Error('unexpected reply');
-        this.items = reply.category; this.fields = CategoryDialog.normalizeFields(reply.meta?.fields).filter(field => !field.inRow); this.canWrite = this.o.mode === 'R/W' && reply.permission === 'R/W';
+        this.items = reply.category.map(normalizeRow); this.fields = CategoryDialog.normalizeFields(reply.meta?.fields).filter(field => !field.inRow); this.canWrite = this.o.mode === 'R/W' && reply.permission === 'R/W';
         this.add.hidden = !this.canWrite; this.badge.hidden = this.canWrite; this.render(); this.search.focus();
       } catch (err) {
         console.error('CategoryDialog: failed to load categories', err);
@@ -178,7 +184,7 @@
     validTree(rows) {
       const ids = new Set();
       for (const row of rows) {
-        if (!row || typeof row.category_id !== 'string' || !row.category_id || ids.has(row.category_id) || typeof row.category !== 'string' || !(row.parent_id === null || typeof row.parent_id === 'string') || typeof row.since !== 'string' || !Number.isInteger(row.sort_order) || row.sort_order < 0 || row.sort_order > 65535 || !['Yes', 'No'].includes(row.active) || typeof row.icon !== 'string' || typeof row.class !== 'string') return false;
+        if (!row || typeof row.category_id !== 'string' || !row.category_id || ids.has(row.category_id) || typeof row.category !== 'string' || !(row.parent_id === null || typeof row.parent_id === 'string') || typeof row.since !== 'string' || !validSortOrder(row.sort_order) || !['Yes', 'No'].includes(row.active) || typeof row.icon !== 'string' || typeof row.class !== 'string') return false;
         ids.add(row.category_id);
       }
       const byId = new Map(rows.map(row => [row.category_id, row]));
@@ -262,11 +268,11 @@
       const moved = item && parentId !== item.parent_id;
       await this.write(item ? 'update' : 'insert', body, reply => {
         if ((moved || !item) && !Array.isArray(reply.positions)) throw new Error('missing sibling positions');
-        if (item) { Object.assign(item, { category: name, parent_id: parentId, active, icon, class: cssClass }, reply.row || {}); this.selected = item.category_id; }
+        if (item) { Object.assign(item, { category: name, parent_id: parentId, active, icon, class: cssClass }, normalizeRow(reply.row || {})); this.selected = item.category_id; }
         else {
           const row = reply.row;
           if (!row || !this.validTree([...this.items, row])) throw new Error('invalid inserted row');
-          this.items.push(row); this.selected = row.category_id;
+          this.items.push(normalizeRow(row)); this.selected = row.category_id;
         }
         if (moved || !item) this.applyPositions(reply.positions, parentId);
         if (parentId) this.collapsed.delete(parentId);
@@ -277,19 +283,19 @@
       if (!item) return;
       // Restore immediately; the row only changes after the server accepts the write.
       this.render();
-      await this.write('update', { category_id: id, category: item.category, parent_id: item.parent_id, active, icon: item.icon, class: item.class }, reply => { item.active = active; if (reply.row) Object.assign(item, reply.row); });
+      await this.write('update', { category_id: id, category: item.category, parent_id: item.parent_id, active, icon: item.icon, class: item.class }, reply => { item.active = active; if (reply.row) Object.assign(item, normalizeRow(reply.row)); });
     }
     compare(a, b) {
-      return (this.o.sort === 'custom' ? a.sort_order - b.sort_order : 0) || a.category.localeCompare(b.category) || a.category_id.localeCompare(b.category_id);
+      return compareCategories(a, b);
     }
     siblings(parentId) { return this.items.filter(item => item.parent_id === parentId).sort((a, b) => this.compare(a, b)); }
     applyPositions(positions, parentId) {
       const siblings = this.items.filter(item => item.parent_id === parentId);
-      if (!Array.isArray(positions) || positions.length !== siblings.length || new Set(positions.map(x => x.category_id)).size !== siblings.length || positions.some(x => !siblings.some(item => item.category_id === x.category_id) || !Number.isInteger(x.sort_order) || x.sort_order < 0 || x.sort_order > 65535)) throw new Error('invalid sibling positions');
-      for (const position of positions) siblings.find(item => item.category_id === position.category_id).sort_order = position.sort_order;
+      if (!Array.isArray(positions) || positions.length !== siblings.length || new Set(positions.map(x => x.category_id)).size !== siblings.length || positions.some(x => !siblings.some(item => item.category_id === x.category_id) || !validSortOrder(x.sort_order))) throw new Error('invalid sibling positions');
+      for (const position of positions) siblings.find(item => item.category_id === position.category_id).sort_order = Number(position.sort_order);
     }
     async reorder(item, delta) {
-      if (!this.canWrite || this.o.sort !== 'custom' || this.o.reorder === false || this.search.value.trim()) return;
+      if (!this.canWrite || this.o.reorder === false || this.search.value.trim()) return;
       const siblings = this.siblings(item.parent_id), from = siblings.indexOf(item), to = from + delta;
       if (from < 0 || to < 0 || to >= siblings.length) return;
       const expected = siblings.map(x => ({ category_id: x.category_id, sort_order: x.sort_order }));
@@ -343,7 +349,7 @@
           const toggle = hasChildren ? el('button', { type: 'button', className: 'cat-icon cat-toggle', dataset: { act: 'toggle' }, 'aria-label': `${expanded ? 'Collapse' : 'Expand'} ${item.category}`, 'aria-expanded': String(Boolean(expanded)), textContent: expanded ? '▾' : '▸' }) : el('span', { className: 'cat-toggle' });
           const actions = el('span', { className: 'cat-actions' });
           if (this.canWrite) for (const [act, symbol, label] of [['add', '+', 'Add child'], ['edit', '✎', 'Edit'], ['delete', '✕', 'Delete']]) actions.append(el('button', { type: 'button', className: `cat-icon${act === 'delete' ? ' cat-danger' : ''}`, dataset: { act }, 'aria-label': `${label} ${item.category}`, title: label, textContent: symbol }));
-          if (this.canWrite && this.o.sort === 'custom' && this.o.reorder !== false) {
+          if (this.canWrite && this.o.reorder !== false) {
             for (const [act, text, label, disabled] of [['down', '▼', 'Move down', index === group.length - 1], ['up', '▲', 'Move up', index === 0]]) {
               actions.prepend(el('button', { type: 'button', className: 'cat-icon', dataset: { act }, 'aria-label': `${label} ${item.category}`, title: label, textContent: text, disabled: disabled || Boolean(query) }));
             }
@@ -366,6 +372,6 @@
   window.CategoryDialog = CategoryDialog;
   document.addEventListener('click', e => {
     const button = e.target.closest('[data-category]');
-    if (button) new CategoryDialog({ api: button.dataset.category, mode: button.dataset.mode, sort: button.dataset.sort, reorder: !['false', 'no', 'off', '0'].includes(String(button.dataset.reorder).toLowerCase()) }).open();
+    if (button) new CategoryDialog({ api: button.dataset.category, mode: button.dataset.mode, reorder: !['false', 'no', 'off', '0'].includes(String(button.dataset.reorder).toLowerCase()) }).open();
   });
 })();

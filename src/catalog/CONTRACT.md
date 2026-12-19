@@ -91,8 +91,8 @@ After a refusal the dialog is **not** modified; the user reopens it to resync.
                                         // Anything other than exactly "R/W" is treated as read-only.
   "meta": { /* section 4: the schema, owned by the server */ },
   "tag": [                              // key = meta.listKey; rows in display order
-    { "tag_id": 7, "tag": "urgent", "active": true, "css": "red",
-      "since": "2025-11-03T09:12:00Z", "used": 12, "version": 3 }
+    { "tag_id": 7, "tag": "urgent", "active": "Yes", "css": "red",
+      "since": "2025-11-03T09:12:00Z", "used": 12 }
   ]
 }
 ```
@@ -112,8 +112,7 @@ If `meta`, one of its three required keys, or the list array is missing the user
 | `itemLabel` | no | `item` | Singular noun for texts ("New tag", "Search tags…") |
 | `itemLabelPlural` | no | `itemLabel + "s"` | Plural noun ("categories") |
 | `title` | no | `Catalog` | Dialog title |
-| `maxLength` | no | `100` | Max name length (add and rename inputs) |
-| `versionField` | no | none | Enables optimistic locking, see section 6 |
+| `maxLength` | no | `32` | Max name length (add and rename inputs) |
 | `fields` | no | `[]` | Extra per-row fields, see section 5 |
 
 Each reply **fully replaces** the previous meta (a field the server stops sending disappears).
@@ -126,7 +125,7 @@ A catalog may have **none, one or any combination**. Each entry:
 
 | Property | Applies to | Meaning |
 |---|---|---|
-| `key` | all | Row property name. Must match `^[A-Za-z_][A-Za-z0-9_]*$`: start with a letter or underscore, followed by letters, digits or underscores. |
+| `key` | all | Row property name. Must match `^[a-z_][a-z0-9_]*$`: lowercase letters, digits, or underscores, starting with a letter or underscore (`snake_case` recommended). |
 | `type` | all | `bool` · `select` · `text` · `date` · `datetime` · `number` |
 | `label` | all | Display label (default: the key) |
 | `editable` | `bool`, `select` | `true` = control in the row. Ignored for other types (they are read-only). |
@@ -137,17 +136,18 @@ How each combination behaves:
 
 | Declared as | In the dialog |
 |---|---|
-| `bool`, `editable:true` | Checkbox in the row (the usual `active` flag) |
+| `bool`, `editable:true` | Checkbox in the row (the usual `active` flag). Accepts `"Yes"` / `"No"` or JSON booleans and sends changes in the same representation. |
 | `select`, `editable:true` | Dropdown in the row; the selected option's `icon` shows before the name |
 | anything else (`since`, `count`, `used`, `created_by`, …) | **Read-only**: shown in the status bar when the row is selected, e.g. `bug · Registered: Dec 19, 2025 · Used by: 7` |
 
 Rules:
 - Entries with an invalid `key`, unknown `type`, or a `select` without `options` are ignored.
-- Examples of valid keys: `created_by`, `_source`, `count2`. Hyphens are invalid: use `created_by`, not `created-by`.
+- Because field keys are exposed on rows as HTML `data-<key>` attributes (which HTML treats in lowercase), keys must be lowercase—consistent `snake_case` (e.g., `created_by`, `used_count`, `_source`, `count_2`) keeps JSON keys, database columns, and CSS attribute selectors matching cleanly. Uppercase letters (`createdBy`) and hyphens (`created-by`) are rejected.
 - The status bar for details appears only if the catalog has at least one read-only field; otherwise it is hidden.
 - A row selects on click, or when anything in it gets keyboard focus.
-- Dates: ISO 8601 from the server, shown in the user's locale. A plain `YYYY-MM-DD` is treated as a calendar date (no timezone shift). Numbers display with commas for thousands and a period for decimals, regardless of locale. Integer representations have no decimal point; decimal strings retain their digits and trailing zeros. Numeric values remain numbers and numeric strings remain strings in the row data. Send exact or large values as strings, since JSON numbers may lose precision in JavaScript before display. Missing/empty values are skipped.
-- Every field value is also set on the row as `data-<key>` (e.g. `li[data-active="false"]`, `li[data-css="red"]`) so you can style rows by value. Inactive rows are already muted/italic.
+- Dates: ISO 8601 from the server, shown in the user's locale. A plain `YYYY-MM-DD` is treated as a calendar date (no timezone shift). Numbers display with commas for thousands and a period for decimals, regardless of locale. Integer representations have no decimal point; decimal strings retain their digits and trailing zeros; values in scientific notation (e.g., `1e-7`, `6.02e23`) are displayed as-is as strings. Numeric values remain numbers and numeric strings remain strings in the row data. Send exact or large values as strings, since JSON numbers may lose precision in JavaScript before display. Missing/empty values are skipped.
+- Every field value is also set on the row as a lowercase `data-<key>` attribute (e.g. `li[data-active="No"]`, `li[data-css="red"]`, `li[data-created_by="Alice"]`) so you can style rows by value. Inactive rows are already muted/italic.
+- If a catalog defines a `css` field, its value (one or more space-separated CSS class names, excluding `cd`/`cd-*`) is applied directly to the item's `<span class="cd-name">` in both R/O and R/W modes so each item renders in its own class inside the dialog; the host page's CSS is responsible for styling those classes (e.g., `background-color`, `color`, padding).
 - View-only dialog: editable fields are shown as **disabled** controls.
 - With a `filter:true` field: editors start on **All**, viewers (R/O) start on the first state (**Active**).
 - A select value that is not among its `options` shows a disabled "—".
@@ -156,7 +156,7 @@ Rules:
 
 ## 6. Writes
 
-All bodies are JSON. `[idField]`, `[nameField]`, `[versionField]` stand for the names given in `meta`.
+All bodies are JSON. `[idField]` and `[nameField]` stand for the names given in `meta`.
 
 ### `insert`
 ```jsonc
@@ -165,23 +165,23 @@ All bodies are JSON. `[idField]`, `[nameField]`, `[versionField]` stand for the 
 // reply
 { "result": true, "id": 12,
   "position": 4,                                         // optional, 1-based; default = last
-  "row": { "active": true, "since": "2026-12-16T10:00:00Z", "used": 0, "version": 1 } }   // optional, server-controlled values
+  "row": { "active": "Yes", "since": "2026-12-16T10:00:00Z", "used": 0 } }   // optional, server-controlled values
 ```
 - `id` is **required**. Without it the dialog does one fallback reload.
 - New items are created **active** by the server; the client never sends `active` on insert. Return the defaults in `row`.
 
 ### `update` – only what changed
 ```jsonc
-{ "tag_id": 7, "tag": "renamed", "version": 3 }        // rename
-{ "tag_id": 7, "active": false,  "version": 3 }        // toggle a flag
-{ "tag_id": 7, "css": "blue",    "version": 3 }        // dropdown
+{ "tag_id": 7, "tag": "renamed" }        // rename
+{ "tag_id": 7, "active": "No" }          // toggle a flag
+{ "tag_id": 7, "css": "blue" }           // dropdown
 // reply
-{ "result": true, "row": { "version": 4 } }            // row optional: values to merge (new version, updated dates…)
+{ "result": true }                       // row optional: server-controlled values to merge
 ```
 
 ### `delete`
 ```jsonc
-{ "tag_id": 7, "version": 3 }
+{ "tag_id": 7 }
 ```
 The user confirms in a dialog first. Typical refusal: `"“bug” is used by 7 records and cannot be deleted. Deactivate it instead."`
 
@@ -192,24 +192,19 @@ The user confirms in a dialog first. Typical refusal: `"“bug” is used by 7 r
 - Sent for ▲▼ and drag-and-drop; always lists **every** row, positions 1-based.
 - Not available (not sent) when `data-reorder="off"`, when the dialog is read-only, or while a search/filter is active.
 
-### Optimistic locking (`meta.versionField`, optional)
-If set, the row's current version is sent with every `update` and `delete`. The server must refuse when it is stale, e.g.
-`"“docs” was changed by someone else in the meantime. Reopen the dialog to see the latest."`, and return the new version in `row` on success. The dialog then reverts the control that was touched.
-Without `versionField` the server decides staleness by its own means.
-
 ### `row` merge
-Any successful reply may carry `row: { key: value, … }`; those values are merged into the row (that is how `version`, `since` and defaults arrive without a reload).
+Any successful reply may carry `row: { key: value, … }`; those values are merged into the row (that is how `since` and defaults arrive without a reload).
 
 ---
 
 ## 7. What the client checks vs. what the server must
 
-Client (courtesy only, saves a round-trip): empty name; duplicate name (case-insensitive) on add/rename → message dialog, no request.
+Client (courtesy only, saves a round-trip): empty name; duplicate name (case- and accent-insensitive) on add/rename → message dialog, no request. Its Unicode folding approximates database collation rules; the database is authoritative.
 
 **Server (authoritative, always):**
 - Permission of the **user** on every write. The page's `mode` is only UI intent; it is not a security control.
 - Uniqueness, length, reserved words, business rules.
-- Stale writes (version) and out-of-date reorders (the id set must equal the current set).
+- Out-of-date reorders (the id set must equal the current set).
 - Prepared statements; table and column names hard-coded per endpoint, never taken from the request; ignore unknown keys.
 - CSRF protection for cookie sessions (`SameSite` cookies and/or `Origin` check or token).
 - Return plain data only – the client renders everything with `textContent` (no HTML is ever interpreted).

@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   const host = document.getElementById('category-table');
-  const table = new CategoryTreeTable({ container: host, categoriesUrl: './api/category-table', itemsUrl: './api/category-items', sort: 'custom' });
+  const table = new CategoryTreeTable({ container: host, categoriesUrl: './api/category-table', itemsUrl: './api/category-items' });
   // Optional listeners can coordinate the rest of the page; the widget loads its item rows.
   host.addEventListener('categoryexpand', event => { /* event.detail.categoryId */ });
   host.addEventListener('categorycollapse', event => { /* event.detail.categoryId */ });

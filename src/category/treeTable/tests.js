@@ -53,6 +53,17 @@
     assert([...table.nodes.values()].every(n => n.expanded), 'expand all');
     const total = table.nodes.get('hardware').row.values.sales;
     assert(total === '6140.00', 'no local aggregation alters server total');
+    const sampleRows = [
+      { category_id: 'parent', parent_id: null, category: 'Parent', sort_order: '0' },
+      { category_id: 'z', parent_id: 'parent', category: 'Item 10', sort_order: '2' },
+      { category_id: 'm', parent_id: 'parent', category: 'Item 2', sort_order: 2 },
+      { category_id: 'b', parent_id: 'parent', category: 'café 2', sort_order: 2 },
+      { category_id: 'a', parent_id: 'parent', category: 'CAFE 2', sort_order: '2' },
+      { category_id: 'first', parent_id: 'parent', category: 'Z', sort_order: 1 }
+    ].map(row => ({ active: 'Yes', icon: '', class: '', ...row }));
+    CategoryTreeTable.validateList({ columns: [], categories: sampleRows });
+    table.install({ columns: [], categories: sampleRows });
+    assert(table.children.get('parent').map(x => x.row.category_id).join() === 'first,a,b,m,z', 'nested siblings sort by position, natural name, and exact ID');
     table.destroy();
     assert(!host.firstChild && !host.classList.contains('category-tree-table'), 'destroy clears widget');
     const sample = { columns: [], categories: [{ category_id: 'a', parent_id: 'a', category: 'A', active: 'Yes', icon: '', class: '', sort_order: 1 }] };

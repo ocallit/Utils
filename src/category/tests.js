@@ -10,9 +10,30 @@
     return (await fetch(`./api/${endpoint}?action=${action}`, { method: 'POST', body: JSON.stringify(body) })).json();
   }
   try {
+    const originalFetch = window.fetch;
+    window.fetch = async (...args) => {
+      const response = await originalFetch(...args);
+      if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json')) return response;
+      const data = await response.json();
+      if (Array.isArray(data.category)) data.category.forEach(row => { row.sort_order = String(row.sort_order); });
+      if (Array.isArray(data.positions)) data.positions.forEach(row => { row.sort_order = String(row.sort_order); });
+      if (data.row && 'sort_order' in data.row) data.row.sort_order = String(data.row.sort_order);
+      return new Response(JSON.stringify(data), { status: response.status, headers: response.headers });
+    };
     const dialog = new CategoryDialog({ api: './api/category', mode: 'R/W' });
     await dialog.open();
     assert(dialog.items.length === 7 && dialog.canWrite, 'loads writable tree');
+    assert(dialog.items.every(item => Number.isInteger(item.sort_order)), 'string positions are normalized on load');
+    const sample = [
+      { category_id: 'z', category: 'Item 10', sort_order: '2' },
+      { category_id: 'm', category: 'Item 2', sort_order: 2 },
+      { category_id: 'b', category: 'café 2', sort_order: 2 },
+      { category_id: 'a', category: 'CAFE 2', sort_order: '2' },
+      { category_id: 'first', category: 'Z', sort_order: '1' }
+    ];
+    assert(sample.sort((a, b) => dialog.compare(a, b)).map(x => x.category_id).join() === 'first,a,b,m,z', 'position, natural name, and exact ID break ties');
+    const invalid = { ...dialog.items[0], sort_order: '1.5' };
+    assert(!dialog.validTree([invalid]), 'invalid position rejected');
     assert(!dialog.list.querySelector('[draggable="true"]') && !dialog.rootDrop, 'dragging controls removed');
     row(dialog, 'hardware').querySelector('.cat-name').click();
     assert(dialog.details.textContent.includes('Hardware') && !dialog.details.textContent.includes('Registered'), 'path has its own line');
@@ -107,8 +128,8 @@
     assert(custom.siblings('hardware').at(-1).category_id === created.category_id, 'moved category goes last in destination');
     custom.destroy();
     const alpha = new CategoryDialog({ api: './api/category', mode: 'R/W' }); await alpha.open();
-    assert(alpha.siblings('hardware')[0].category_id === created.category_id, 'alphabetical mode places moved category by name');
-    assert(!alpha.list.querySelector('[data-act="up"], [data-act="down"]'), 'alphabetical mode has no reorder controls');
+    assert(alpha.siblings('hardware').at(-1).category_id === created.category_id, 'default order uses the saved positions');
+    assert(alpha.list.querySelector('[data-act="up"], [data-act="down"]'), 'default order allows sibling reordering');
     alpha.destroy();
     const locked = new CategoryDialog({ api: './api/category', mode: 'R/W', sort: 'custom', reorder: false }); await locked.open();
     assert(!locked.list.querySelector('[data-act="up"], [data-act="down"]') && locked.siblings('hardware').at(-1).category_id === created.category_id, 'custom order displays without reorder controls');

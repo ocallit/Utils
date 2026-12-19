@@ -17,7 +17,8 @@
   const yes = extra => ({ result: true, ...extra });
   const no = message => ({ result: false, message });
   const find = id => rows.find(row => row.category_id === id);
-  const compare = (a, b) => a.sort_order - b.sort_order || a.category.localeCompare(b.category) || a.category_id.localeCompare(b.category_id);
+  const nameCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+  const compare = (a, b) => a.sort_order - b.sort_order || nameCollator.compare(a.category, b.category) || (a.category_id < b.category_id ? -1 : a.category_id > b.category_id ? 1 : 0);
   const siblings = parent => rows.filter(row => row.parent_id === parent).sort(compare);
   const positions = group => group.map((row, i) => { row.sort_order = i + 1; return { category_id: row.category_id, sort_order: row.sort_order }; });
   const duplicate = (name, parent, except) => rows.some(row => row.category_id !== except && row.parent_id === parent && fold(row.category) === fold(name));

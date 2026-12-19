@@ -8,6 +8,16 @@
 <style>
   body { font: 16px/1.4 system-ui, sans-serif; margin: 2rem; }
   button.demo { padding: .5rem 1rem; margin-right: .5rem; font: inherit; cursor: pointer; }
+
+  /* Designer tag classes: applied directly to the tag name <span> inside the dialog (both R/O and R/W). */
+  .red   { background-color: #fee2e2; color: #991b1b; padding: .1rem .55rem; border-radius: 999px; font-weight: 500; }
+  .green { background-color: #dcfce7; color: #166534; padding: .1rem .55rem; border-radius: 999px; font-weight: 500; }
+  .blue  { background-color: #dbeafe; color: #1e40af; padding: .1rem .55rem; border-radius: 999px; font-weight: 500; }
+  @media (prefers-color-scheme: dark) {
+    .red   { background-color: #5c1d1d; color: #fecaca; }
+    .green { background-color: #14532d; color: #bbf7d0; }
+    .blue  { background-color: #1e3a5f; color: #bfdbfe; }
+  }
 </style>
 </head>
 <body>

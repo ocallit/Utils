@@ -1,0 +1,395 @@
+# Catalog Dialog – Server API Reference (`api.md`)
+
+Complete wire specification for any backend endpoint serving `CatalogDialog` (`catalog-dialog.js`).
+
+This is an **action-based POST API** (not REST). Every catalog has one base URL (for example `./api/tag` or `./api/catalog.php?name=tag`), and the server dispatches on the `action` query parameter.
+
+---
+
+## 1. Transport
+
+- **Method:** `POST` for **every** action, including `list` (prevents HTTP caching without extra cache-busting query params).
+- **URL:** `<api>?action=<action>` (or `<api>&action=<action>` if `<api>` already contains query parameters; the client uses `URL.searchParams.set('action', action)`).
+- **Valid actions:** `list` | `insert` | `update` | `delete` | `reorder`
+- **Request headers:**
+  - `Accept: application/json`
+  - `Content-Type: application/json`
+- **Credentials:** `same-origin` cookies are sent on every request.
+- **Timeouts:**
+  - `list`: times out after `timeoutMs` (default `15000` ms).
+  - Writes (`insert`, `update`, `delete`, `reorder`): no client-side timeout or abort; closing the dialog does not cancel an already-sent write.
+- **HTTP status codes:**
+  - `200 OK` with JSON body for both accepted actions and business-rule refusals (`{ "result": false, "message": "..." }`).
+  - Any non-2xx HTTP status or invalid JSON is treated as a connection/server error.
+
+---
+
+## 2. Action: `list`
+
+Called when the dialog opens, when the user clicks the **Refresh (`↻`)** button, and once as a fallback if an `insert` response omits `id`.
+
+### Request
+
+`POST <api>?action=list`
+
+```json
+{
+  "mode": "R/W"
+}
+```
+
+| Property | Type | Values | Meaning |
+|---|---|---|---|
+| `mode` | string | `"R/W"` \| `"R/O"` | UI intent requested by the host page. **Not** a security control—the server always enforces the user's real permission (and any device/governance rules). |
+
+### Complete Response Shape
+
+```jsonc
+{
+  // REQUIRED: Effective permission for this dialog session.
+  // Must be "R/W" only if the page requested "R/W" AND the user is allowed to write.
+  // Any value other than exact "R/W" (including "R/O", null, or omitted) is treated as read-only.
+  "permission": "R/W",
+
+  // REQUIRED: Schema and display metadata owned by the server.
+  // Every `list` reply completely replaces the previous `meta`.
+  "meta": {
+    "idField": "tag_id",              // REQUIRED (non-empty string): primary key column name in rows & write payloads
+    "nameField": "tag",               // REQUIRED (non-empty string): display name column name in rows & write payloads
+    "listKey": "tag",                 // REQUIRED (non-empty string): top-level property holding the rows array
+    "itemLabel": "tag",               // OPTIONAL (string, default "item"): singular noun for UI copy
+    "itemLabelPlural": "tags",        // OPTIONAL (string, default itemLabel + "s"): plural noun for UI copy
+    "title": "Tags",                  // OPTIONAL (string, default "Catalog"): dialog heading
+    "maxLength": 32,                  // OPTIONAL (number, default 32): max characters in add & rename inputs
+
+    // OPTIONAL (array, default []): extra per-row fields beyond id and name.
+    "fields": [
+      {
+        "key": "active",              // REQUIRED: must match ^[a-z_][a-z0-9_]*$ (lowercase snake_case)
+        "type": "bool",               // REQUIRED: "bool" | "select" | "text" | "date" | "datetime" | "number"
+        "label": "Active",            // OPTIONAL (string, default key): UI label / tooltip / status-bar prefix
+        "editable": true,             // OPTIONAL (boolean, default false): inline row control (bool & select only)
+        "filter": true                // OPTIONAL (boolean, default false): toolbar filter dropdown (bool only; first wins)
+      },
+      {
+        "key": "css",                 // Special key: value applied directly as CSS class(es) on <span class="cd-name">
+        "type": "select",
+        "label": "Style",
+        "editable": true,
+        // REQUIRED when type === "select": allowed choices for the dropdown
+        "options": [
+          { "value": "",      "label": "None" },
+          { "value": "red",   "label": "Red" },
+          { "value": "green", "label": "Green" },
+          { "value": "blue",  "label": "Blue", "icon": "🔵" } // "icon" is optional (display-only, omitted when styling via CSS)
+        ]
+      },
+      {
+        "key": "since",               // Read-only (no editable:true) => shown in bottom status bar
+        "type": "date",
+        "label": "Registered"         // If omitted from meta.fields, rows containing `since` still display as "Since: <date>" by default
+      },
+      {
+        "key": "updated_at",
+        "type": "datetime",
+        "label": "Updated"
+      },
+      {
+        "key": "used",
+        "type": "number",
+        "label": "Used by"
+      },
+      {
+        "key": "created_by",
+        "type": "text",
+        "label": "Created by"
+      }
+    ]
+  },
+
+  // REQUIRED: Array keyed by `meta.listKey`, returned in display order.
+  "tag": [
+    {
+      "tag_id": 1,                            // [meta.idField]: number | string
+      "tag": "urgent",                        // [meta.nameField]: string
+      "active": "Yes",                        // bool: "Yes" | "No" OR true | false
+      "css": "red",                           // select: string | number matching an option value (or space-separated CSS classes)
+      "since": "2025-11-03",                  // date: ISO 8601 ("YYYY-MM-DD" or full timestamp)
+      "updated_at": "2025-11-03T09:12:00Z",   // datetime: ISO 8601 timestamp
+      "used": 12,                             // number: JSON number or numeric string (strings preserve >53-bit / exact decimals)
+      "created_by": "Alice"                   // text: string
+    }
+  ]
+}
+```
+
+### Field Validation, Placement, and Special Keys
+
+| Rule | Details |
+|---|---|
+| **Key syntax** | Must match `^[a-z_][a-z0-9_]*$` (lowercase `snake_case`). Invalid keys, unknown `type` values, or `select` fields without an `options` array are ignored. |
+| **Row controls (`inRow`)** | Only `bool` and `select` with `"editable": true` render inline inside each row (interactive in `R/W`, disabled in `R/O`). |
+| **Status bar (details)** | Every other valid field (`text`, `date`, `datetime`, `number`, and non-editable `bool`/`select`) renders in the bottom `<p class="cd-details">` status bar when a row is selected (`<name> · <label>: <value> · ...`). Empty/`null`/`undefined` values are skipped. |
+| **Default `since` field** | If rows contain a non-empty `since` property and `meta.fields` does not declare `since`, the widget automatically displays it in the status bar as `Since: <locale date>` (`type: "date"`). Declare `{ "key": "since", "type": "date" \| "datetime", "label": "..." }` in `meta.fields` to customize its label or type. |
+| **Row `data-<key>` hooks** | Every non-null declared field value is set on `<li class="cd-row">` as a lowercase `data-<key>` attribute (e.g., `data-active="No"`, `data-css="red"`, `data-created_by="Alice"`). |
+| **Special key: `css`** | When `meta.fields` declares `key: "css"`, its value (one or more space-separated CSS class names, skipping `cd`/`cd-*`) is applied directly onto `<span class="cd-name">` in both `R/O` and `R/W` modes. Styling those classes is the responsibility of the host page's CSS. |
+| **Special key: `active`** | Rows with `data-active="No"` or `data-active="false"` are automatically rendered italic and muted (`opacity: .65`). |
+| **Toolbar filter** | The first `bool` field with `"filter": true` adds an `All` / `<label>` / `Not <label>` dropdown next to Search. Editors (`R/W`) start on `All`; viewers (`R/O`) start on `<label>` (`"yes"`). |
+
+### Value Formatting Rules (Status Bar & Controls)
+
+- **`bool`**: Accepts `"Yes"`/`"No"` or JSON `true`/`false`. Updates send back the **same representation** the row currently holds (`"Yes"`/`"No"` stays `"Yes"`/`"No"`; booleans stay booleans). Displays as `Yes` / `No` in the status bar.
+- **`select`**: Displays the matching option's `label`. If a row holds a value not present in `options`, the dropdown shows a disabled `"—"` option.
+- **`date`**: ISO 8601 formatted in the user's locale (`dateStyle: "medium"`). Plain `YYYY-MM-DD` dates are formatted in `UTC` so calendar dates do not shift by timezone.
+- **`datetime`**: ISO 8601 formatted in the user's locale (`dateStyle: "medium"`, `timeStyle: "short"`).
+- **`number`**: Formatted with `,` thousands separators and `.` decimal point regardless of locale. Exact decimals retain trailing zeros; send integers larger than $2^{53}-1$ or exact decimals as strings. Values in scientific notation (e.g., `1e-7`, `"0.05e1"`, `"6.02e23"`) are displayed verbatim as strings.
+- **`text`**: Rendered verbatim via `textContent` (never parsed as HTML).
+
+### Minimal `list` Response Example (Plain Catalog with Default `since`)
+
+```json
+{
+  "permission": "R/O",
+  "meta": {
+    "idField": "category_id",
+    "nameField": "category",
+    "listKey": "category",
+    "itemLabel": "category",
+    "itemLabelPlural": "categories",
+    "title": "Categories",
+    "maxLength": 50
+  },
+  "category": [
+    { "category_id": 1, "category": "Hardware", "since": "2026-01-10" },
+    { "category_id": 2, "category": "Software", "since": "2026-01-12" }
+  ]
+}
+```
+
+---
+
+## 3. Common Write Response Envelope
+
+All four write actions (`insert`, `update`, `delete`, `reorder`) return either an **accepted** response or a **refused** response with HTTP `200 OK`.
+
+### Accepted
+
+```jsonc
+{
+  "result": true
+  // Action-specific optional/required fields below (e.g. `id`, `position`, `row`)
+}
+```
+
+*(A bare JSON `true` is also accepted as `{ "result": true }`.)*
+
+### Refused (Business Rule / Permission / Concurrency)
+
+```json
+{
+  "result": false,
+  "message": "“bug” is used by 7 records and cannot be deleted. Deactivate it instead."
+}
+```
+
+- `message` (optional string): displayed verbatim in the alert dialog. If omitted or empty, the widget displays `"The server refused this action."`.
+- On refusal, the widget **does not** modify local state (any changed inline control reverts to its previous value) and emits `catalogerror` on `document`.
+
+### Optional `row` Merge (on `insert` and `update`)
+
+Any accepted `insert` or `update` response may include a `"row"` object:
+
+```json
+{
+  "result": true,
+  "row": {
+    "active": "Yes",
+    "css": "",
+    "since": "2026-12-19",
+    "used": 0
+  }
+}
+```
+
+All properties inside `row` are merged into the item's fields (`Object.assign(item.f, reply.row)`) and repainted immediately without reloading the full list.
+
+---
+
+## 4. Action: `insert`
+
+Creates a new item. The client never sends defaults like `active`, `css`, or `since`; the server assigns them and returns them in `row`.
+
+### Request
+
+`POST <api>?action=insert`
+
+```json
+{
+  "tag": "priority"
+}
+```
+
+- Key is `[meta.nameField]`; value is trimmed and non-empty.
+
+### Response (Accepted)
+
+```jsonc
+{
+  "result": true,
+  "id": 12,                                // REQUIRED (number | string): new primary key.
+                                           // If omitted or null, the widget performs one fallback `list` reload.
+  "position": 4,                           // OPTIONAL (1-based integer): insert index; clamped to [1, count+1]. Default: last.
+  "row": {                                 // OPTIONAL (object): server-assigned default/computed fields to merge
+    "active": "Yes",
+    "css": "",
+    "since": "2026-12-19",
+    "used": 0
+  }
+}
+```
+
+### Response (Refused)
+
+```json
+{
+  "result": false,
+  "message": "“priority” already exists."
+}
+```
+
+---
+
+## 5. Action: `update`
+
+Updates a single property of one row (rename, boolean checkbox toggle, or select dropdown change). The client sends **only** the ID and the changed field.
+
+### Request
+
+`POST <api>?action=update`
+
+```jsonc
+// Rename:
+{ "tag_id": 7, "tag": "renamed" }
+
+// Toggle a bool field (uses the row's current representation: "Yes"/"No" or true/false):
+{ "tag_id": 7, "active": "No" }
+
+// Change a select field:
+{ "tag_id": 7, "css": "blue" }
+```
+
+### Response (Accepted)
+
+```jsonc
+{
+  "result": true,
+  "row": {                                 // OPTIONAL: server-controlled/recomputed fields to merge into this row
+    "updated_at": "2026-12-19T17:45:00Z"
+  }
+}
+```
+
+### Response (Refused)
+
+```json
+{
+  "result": false,
+  "message": "This item no longer exists. Refresh the list."
+}
+```
+
+---
+
+## 6. Action: `delete`
+
+Deletes one item after the user confirms in the confirmation dialog.
+
+### Request
+
+`POST <api>?action=delete`
+
+```json
+{
+  "tag_id": 7
+}
+```
+
+### Response (Accepted)
+
+```json
+{
+  "result": true
+}
+```
+
+### Response (Refused)
+
+```json
+{
+  "result": false,
+  "message": "“bug” is used by 7 records and cannot be deleted. Deactivate it instead."
+}
+```
+
+---
+
+## 7. Action: `reorder`
+
+Persists a new full display order after drag-and-drop (via handle), `▲`/`▼` buttons, or `Alt+↑`/`Alt+↓`. Never sent when `reorder: false`, in `R/O` mode, or while any search/filter is active.
+
+### Request
+
+`POST <api>?action=reorder`
+
+```json
+{
+  "order": [
+    { "tag_id": 2, "position": 1 },
+    { "tag_id": 1, "position": 2 },
+    { "tag_id": 3, "position": 3 }
+  ]
+}
+```
+
+- `order` always lists **every** row in the catalog with 1-based `position` values.
+- The server must verify that the ID set in `order` matches the current set of rows in the database (rejecting stale concurrent reorders).
+
+### Response (Accepted)
+
+```json
+{
+  "result": true
+}
+```
+
+### Response (Refused)
+
+```json
+{
+  "result": false,
+  "message": "The list changed in the meantime. Refresh the list."
+}
+```
+
+---
+
+## 8. Error Handling & DOM Events Summary
+
+| Condition | Widget Behavior | DOM Event on `document` |
+|---|---|---|
+| `list` fails on `open()` (network, timeout, non-2xx, bad JSON, missing `meta`/`listKey` array) | Logs via `console.error`, shows `"Connection error"` dialog if still open, then destroys dialog. | *(none)* |
+| `list` fails on `refresh()` | Logs via `console.error`, shows `"Connection error"` dialog, keeps dialog open with previous data, refocuses Refresh button. | *(none)* |
+| Write accepted (`result: true` or `true`) | Applies local change (`paintRow` / remove), calls `options.onChange(action)`. | `catalogchange` `{ api, action }` |
+| Write refused (`result: false`) | Does not mutate local state (reverts inline control), shows `"Not allowed"` dialog with `message`. | `catalogerror` `{ api, action, message }` |
+| Write transport error (network failure, non-2xx, bad JSON) | Logs via `console.error`, shows `"Connection error"` warning that outcome is unknown and user should refresh before retrying. | `catalogerror` `{ api, action, message }` |
+| `insert` accepted without `id` | Triggers one fallback `list` reload; if reload fails, logs and notifies user to reopen/refresh. | `catalogchange` `{ api, action: "insert" }` |
+
+---
+
+## 9. Server Security Checklist
+
+1. **Authorize every write** from the authenticated session (and any device/governance rules); treat request `mode` as UI intent only.
+2. **Validate all inputs** server-side: non-empty name, `maxLength`, accent/case-insensitive uniqueness, reserved words, allowed `select` option values, allowed `bool` values, foreign-key usage checks before `delete`, and full ID-set equality on `reorder`.
+3. **Hard-code table and column names** per endpoint; ignore unknown request keys; use prepared statements.
+4. **Enforce CSRF protection** for cookie-authenticated POST endpoints (`SameSite` cookies + `Origin`/`Referer` check or CSRF token).
+5. **Return plain data only** (no HTML escaping needed—the widget renders all text via `textContent`).

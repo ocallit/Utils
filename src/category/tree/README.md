@@ -13,7 +13,6 @@ A standalone expandable category tree. It does not depend on `CategoryDialog`, a
   const tree = new CategoryTree({
     container: host,
     api: '/your/category-tree-endpoint',
-    sort: 'custom', // or 'alphabetical' (default)
     title: 'Product categories' // defaults to 'Categories'
   });
 
@@ -43,7 +42,7 @@ Each category is an `<li data-categoryid="...">` with a native button, a content
 
 The header shows the configured title, Collapse all, Expand all, and an Expand to level selector populated from 1 to the deepest category level. Level 1 opens root categories, level 2 opens roots and their children, and so on; deeper categories are collapsed. The calling page can append optional buttons to `tree.actions`. `tree.collapseAll()`, `tree.expandAll()`, and `tree.expandToLevel(n)` provide the same behavior to code. Bulk actions fire one event for each category whose state changes, including leaves; an Expand all listener that fetches data may therefore start many requests. The page controls how those requests are scheduled or cached.
 
-The list response may be in any order. All records are included, including `active: 'No'`; the host decides whether and how to use that state. The widget sorts each sibling group alphabetically by the browser locale, or by `sort_order` then name and ID in custom mode. It initially collapses every category. Names and icon text are inserted as text; CSS class names are applied to the icon element. `load()` replaces the tree, aborts a previous category-list request, and leaves errors to the caller. A `destroy()` removes the widget and its listeners and aborts its category-list request; it does not cancel the page's own content requests.
+The list response may be in any order. All records are included, including `active: 'No'`; the host decides whether and how to use that state. The widget sorts each sibling group by numeric `sort_order`, then natural case- and accent-insensitive category name using the browser locale, then exact category ID. The former `sort` option is ignored. It initially collapses every category. Names and icon text are inserted as text; CSS class names are applied to the icon element. `load()` replaces the tree, aborts a previous category-list request, and leaves errors to the caller. A `destroy()` removes the widget and its listeners and aborts its category-list request; it does not cancel the page's own content requests.
 
 ## Server integration
 

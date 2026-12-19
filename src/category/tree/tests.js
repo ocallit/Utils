@@ -62,6 +62,16 @@
     assert((() => { try { CategoryTree.validate([{ ...base, category_id: 'a', parent_id: null }, { ...base, category_id: 'a', parent_id: null }]); return false; } catch { return true; } })(), 'duplicate IDs rejected');
     CategoryTree.validate([{ ...base, category_id: 'x', parent_id: null, sort_order: '9000' }]);
     assert(true, 'driver numeric strings accepted');
+    tree.render([
+      { ...base, category_id: 'parent', parent_id: null, category: 'Parent', sort_order: '0' },
+      { ...base, category_id: 'z', parent_id: 'parent', category: 'Item 10', sort_order: '2' },
+      { ...base, category_id: 'm', parent_id: 'parent', category: 'Item 2', sort_order: 2 },
+      { ...base, category_id: 'b', parent_id: 'parent', category: 'café 2', sort_order: 2 },
+      { ...base, category_id: 'a', parent_id: 'parent', category: 'CAFE 2', sort_order: '2' },
+      { ...base, category_id: 'first', parent_id: 'parent', category: 'Z', sort_order: 1 }
+    ]);
+    const childOrder = [...tree.nodes.get('parent').body.querySelector('ul').children].map(x => x.dataset.categoryid);
+    assert(childOrder.join() === 'first,a,b,m,z', 'nested siblings sort by position, natural name, and exact ID');
     tree.destroy();
     assert(host.childElementCount === 0 && !host.classList.contains('category-tree'), 'destroy removes tree');
     const mockFetch = window.fetch;

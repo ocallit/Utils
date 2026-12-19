@@ -13,13 +13,17 @@
     return node;
   }
 
+  const nameCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+  const validSortOrder = value => (typeof value === 'number' || typeof value === 'string') && /^\d+$/.test(String(value)) && Number(value) <= 65535;
+  const compareCategories = (a, b) => Number(a.sort_order) - Number(b.sort_order) || nameCollator.compare(a.category, b.category) || (a.category_id < b.category_id ? -1 : a.category_id > b.category_id ? 1 : 0);
+
   class CategoryTreeTable {
     static count = 0;
 
-    constructor({ container, categoriesUrl, itemsUrl, title, sort = 'alphabetical' }) {
+    constructor({ container, categoriesUrl, itemsUrl, title }) {
       if (!(container instanceof Element) || !categoriesUrl || !itemsUrl) throw new TypeError('A container and both endpoint URLs are required.');
       this.container = container; this.categoriesUrl = categoriesUrl; this.itemsUrl = itemsUrl;
-      this.titleOption = title; this.sort = sort === 'custom' ? 'custom' : 'alphabetical';
+      this.titleOption = title;
       this.uid = `ctt-${++CategoryTreeTable.count}`; this.controller = new AbortController();
       this.listRequest = null; this.nodes = new Map(); this.children = new Map(); this.columns = [];
       this.deepest = 0; this.destroyed = false;
@@ -76,7 +80,7 @@
         if (!row || typeof row.category_id !== 'string' || !row.category_id || byId.has(row.category_id) ||
             !(row.parent_id === null || typeof row.parent_id === 'string') || typeof row.category !== 'string' ||
             !['Yes', 'No'].includes(row.active) || typeof row.icon !== 'string' || typeof row.class !== 'string' ||
-            !/^\d+$/.test(String(row.sort_order)) || Number(row.sort_order) > 65535 || !this.validValues(row.values)) throw new Error('Invalid category record.');
+            !validSortOrder(row.sort_order) || !this.validValues(row.values)) throw new Error('Invalid category record.');
         byId.set(row.category_id, row);
       }
       for (const row of data.categories) {
@@ -130,9 +134,7 @@
         if (!this.children.has(row.parent_id)) this.children.set(row.parent_id, []);
         this.children.get(row.parent_id).push(node);
       }
-      for (const group of this.children.values()) group.sort((a, b) =>
-        (this.sort === 'custom' ? Number(a.row.sort_order) - Number(b.row.sort_order) : 0) ||
-        a.row.category.localeCompare(b.row.category) || a.row.category_id.localeCompare(b.row.category_id));
+      for (const group of this.children.values()) group.sort((a, b) => compareCategories(a.row, b.row));
       const setDepth = (parent, depth) => {
         for (const node of this.children.get(parent) || []) { node.depth = depth; this.deepest = Math.max(this.deepest, depth); setDepth(node.row.category_id, depth + 1); }
       };

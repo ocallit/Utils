@@ -1,4 +1,4 @@
-/* Catalog dialog – styles. Scoped by .cd (main dialog) and .cd-msg (message dialog). */
+/* Catalog dialog – styles. All widget classes are prefixed with cd-/cd and scoped to dialog.cd / dialog.cd-msg. */
 dialog.cd, dialog.cd-msg {
   --cd-bg: #fff; --cd-fg: #1c1e21; --cd-muted: #6b7280; --cd-line: #d9dce1;
   --cd-accent: #2563eb; --cd-accent-fg: #fff; --cd-danger: #c0262d; --cd-hover: #f1f3f5;
@@ -16,13 +16,13 @@ dialog.cd, dialog.cd-msg {
 }
 dialog.cd::backdrop, dialog.cd-msg::backdrop { background: transparent; }
 /* scoped: must never touch the host page */
-.cd [hidden], .cd-msg [hidden], dialog.cd[hidden] { display: none !important; }
-.cd, .cd *, .cd-msg, .cd-msg * { box-sizing: border-box; }
+:where(dialog.cd, dialog.cd-msg) [hidden], dialog.cd[hidden] { display: none !important; }
+dialog.cd, :where(dialog.cd) *, dialog.cd-msg, :where(dialog.cd-msg) * { box-sizing: border-box; }
 
 /* Host page is frozen while a catalog dialog is open; only the dialog scrolls. */
 html.cd-lock { overflow: hidden; padding-right: var(--cd-scrollbar, 0px); }
 dialog.cd, dialog.cd-msg { overscroll-behavior: contain; }
-.cd-list { overscroll-behavior: contain; }
+:where(dialog.cd) .cd-list { overscroll-behavior: contain; }
 
 /* ---------- main dialog ---------- */
 /* Desktop first: fixed size so the dialog never jumps while items are added or removed. */
@@ -37,86 +37,92 @@ dialog.cd {
 /* once the user can move it, it is positioned by left/top instead of being centered */
 dialog.cd.cd-placed { margin: 0; right: auto; bottom: auto; }
 dialog.cd[open] { display: flex; flex-direction: column; }
-.cd-head { display: flex; align-items: center; gap: .6rem; padding: .9rem 1rem; border-bottom: 1px solid var(--cd-line); cursor: grab; user-select: none; touch-action: none; }
-.cd-head:active { cursor: grabbing; }
-.cd-head h2 { margin: 0; font-size: 1.1rem; flex: 1; }
-.cd-badge { font-size: .75rem; color: var(--cd-muted); border: 1px solid var(--cd-line); border-radius: 999px; padding: .1rem .55rem; }
-.cd-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.cd-body[aria-busy="true"] { opacity: .6; cursor: progress; }
-.cd-searchbar { display: flex; gap: .5rem; padding: .7rem 1rem 0; }
-.cd-searchbar input { flex: 1; min-width: 0; }
-.cd-add { display: flex; align-items: center; gap: .5rem; padding: .7rem 1rem; border-top: 1px solid var(--cd-line); background: var(--cd-hover); }
-.cd-add label { font-weight: 600; white-space: nowrap; }
-.cd-details { margin: 0; padding: .45rem 1rem; min-height: 2.1rem; border-top: 1px solid var(--cd-line); color: var(--cd-muted); font-size: .85rem; overflow-wrap: anywhere; }
-.cd-row.cd-selected { border-color: var(--cd-accent); background: var(--cd-sel); }
-.cd-row[data-active="false"] .cd-name { color: var(--cd-muted); font-style: italic; }
-.cd-fields { display: flex; align-items: center; gap: .6rem; }
-.cd-fieldicon { min-width: 1.2rem; text-align: center; }
-.cd-check { width: 1rem; height: 1rem; margin: 0; accent-color: var(--cd-accent); cursor: pointer; }
-.cd-check:disabled, .cd-select:disabled { cursor: default; opacity: .7; }
-.cd-select, .cd-filter {
+:where(dialog.cd) .cd-head { display: flex; align-items: center; gap: .6rem; padding: .9rem 1rem; border-bottom: 1px solid var(--cd-line); cursor: grab; user-select: none; touch-action: none; }
+:where(dialog.cd) .cd-head:active { cursor: grabbing; }
+:where(dialog.cd) .cd-head h2 { margin: 0; font-size: 1.1rem; flex: 1; }
+:where(dialog.cd) .cd-badge { font-size: .75rem; color: var(--cd-muted); border: 1px solid var(--cd-line); border-radius: 999px; padding: .1rem .55rem; }
+:where(dialog.cd) .cd-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+:where(dialog.cd) .cd-body[aria-busy="true"] { opacity: .6; cursor: progress; }
+:where(dialog.cd) .cd-searchbar[inert],
+:where(dialog.cd) .cd-body:not([aria-busy="true"]) .cd-add[inert],
+:where(dialog.cd) .cd-body:not([aria-busy="true"]) .cd-row[inert] { opacity: .5; }
+:where(dialog.cd) .cd-searchbar { display: flex; gap: .5rem; padding: .7rem 1rem 0; }
+:where(dialog.cd) .cd-searchbar input { flex: 1; min-width: 0; }
+:where(dialog.cd) .cd-add { display: flex; align-items: center; gap: .5rem; padding: .7rem 1rem; border-top: 1px solid var(--cd-line); background: var(--cd-hover); }
+:where(dialog.cd) .cd-add label { font-weight: 600; white-space: nowrap; }
+:where(dialog.cd) .cd-details { margin: 0; padding: .45rem 1rem; min-height: 2.1rem; border-top: 1px solid var(--cd-line); color: var(--cd-muted); font-size: .85rem; overflow-wrap: anywhere; }
+:where(dialog.cd) .cd-row.cd-selected { border-color: var(--cd-accent); background: var(--cd-sel); }
+:where(dialog.cd .cd-row[data-active="false"] .cd-name, dialog.cd .cd-row[data-active="No"] .cd-name) { color: var(--cd-muted); }
+:where(dialog.cd) .cd-row[data-active="false"] .cd-name,
+:where(dialog.cd) .cd-row[data-active="No"] .cd-name { font-style: italic; opacity: .65; }
+:where(dialog.cd) .cd-fields { display: flex; align-items: center; gap: .6rem; }
+:where(dialog.cd) .cd-fieldicon { min-width: 1.2rem; text-align: center; }
+:where(dialog.cd) .cd-check { width: 1rem; height: 1rem; margin: 0; accent-color: var(--cd-accent); cursor: pointer; }
+:where(dialog.cd) .cd-check:disabled, :where(dialog.cd) .cd-select:disabled { cursor: default; opacity: .7; }
+:where(dialog.cd) .cd-select, :where(dialog.cd) .cd-filter {
   font: inherit; color: inherit; background: var(--cd-bg);
   border: 1px solid var(--cd-line); border-radius: 6px; padding: .15rem .3rem; max-width: 9rem;
 }
-.cd-filter { padding: .35rem .4rem; }
-.cd-empty { color: var(--cd-muted); padding: .5rem; }
-.cd-filtered .cd-handle { opacity: .3; }
-.cd-status { margin: .6rem 1rem; color: var(--cd-muted); font-size: .85rem; }
-.cd-list { list-style: none; margin: 0; padding: 0 1rem 1rem; overflow-y: auto; flex: 1; }
-.cd-foot { display: flex; justify-content: flex-end; padding: .7rem 1.6rem .7rem 1rem;   /* room for the resize grip */ border-top: 1px solid var(--cd-line); }
+:where(dialog.cd) .cd-filter { padding: .35rem .4rem; }
+:where(dialog.cd) .cd-empty { color: var(--cd-muted); padding: .5rem; }
+:where(dialog.cd) .cd-filtered .cd-handle { opacity: .3; }
+:where(dialog.cd) .cd-status { margin: .6rem 1rem; color: var(--cd-muted); font-size: .85rem; }
+:where(dialog.cd) .cd-list { list-style: none; margin: 0; padding: 0 1rem 1rem; overflow-y: auto; flex: 1; }
+:where(dialog.cd) .cd-foot { display: flex; justify-content: flex-end; padding: .7rem 1.6rem .7rem 1rem;   /* room for the resize grip */ border-top: 1px solid var(--cd-line); }
 
-.cd-row {
+:where(dialog.cd) .cd-row {
   display: flex; align-items: center; gap: .4rem; padding: .2rem .5rem;
   border: 1px solid var(--cd-line); border-radius: 6px; margin-bottom: .35rem; background: var(--cd-bg);
 }
-.cd-row:hover { background: var(--cd-hover); }
-.cd-row[draggable="true"] { cursor: grab; }
-.cd-row.cd-dragging { opacity: .4; }
-.cd-row.cd-before { box-shadow: 0 -3px 0 0 var(--cd-mark); }
-.cd-row.cd-after  { box-shadow: 0  3px 0 0 var(--cd-mark); }
-.cd-handle { color: var(--cd-muted); user-select: none; width: 1.1rem; text-align: center; }
-.cd-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.cd-actions { display: flex; gap: .15rem; }
+:where(dialog.cd) .cd-row:hover { background: var(--cd-hover); }
+:where(dialog.cd) .cd-row:focus-visible { outline: 2px solid var(--cd-accent); outline-offset: -2px; }
+:where(dialog.cd) .cd-row.cd-dragging { opacity: .4; }
+:where(dialog.cd) .cd-row.cd-before { box-shadow: 0 -3px 0 0 var(--cd-mark); }
+:where(dialog.cd) .cd-row.cd-after  { box-shadow: 0  3px 0 0 var(--cd-mark); }
+:where(dialog.cd) .cd-handle { color: var(--cd-muted); user-select: none; width: 1.1rem; text-align: center; }
+:where(dialog.cd) .cd-handle[draggable="true"] { cursor: grab; }
+:where(dialog.cd) .cd-handle[draggable="true"]:active { cursor: grabbing; }
+:where(dialog.cd) .cd-name { flex: 0 1 auto; margin-right: auto; min-width: 0; overflow-wrap: anywhere; cursor: text; }
+:where(dialog.cd) .cd-actions { display: flex; gap: .15rem; }
 /* Row actions appear on hover or keyboard focus; always visible where there is no hover (touch). */
 /* opacity, not visibility: hidden buttons must stay focusable so focus can return to a row after a reload */
-.cd-row:not(:hover):not(:focus-within) .cd-actions { opacity: 0; }
-@media (hover: none), (pointer: coarse) { .cd-row:not(:hover):not(:focus-within) .cd-actions { opacity: 1; } }
-.cd-name { cursor: default; }
+:where(dialog.cd) .cd-row:not(:hover):not(:focus-within):not(:has(.cd-edit)) .cd-actions { opacity: 0; }
+@media (hover: none), (pointer: coarse) { :where(dialog.cd) .cd-row:not(:hover):not(:focus-within) .cd-actions { opacity: 1; } }
 
 /* ---------- controls ---------- */
-.cd input[type="text"], .cd input[type="search"] {
+:where(dialog.cd) input[type="text"], :where(dialog.cd) input[type="search"] {
   flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--cd-bg);
   border: 1px solid var(--cd-line); border-radius: 6px; padding: .4rem .6rem;
 }
-.cd input[type="text"]:focus-visible, .cd input[type="search"]:focus-visible { outline: 2px solid var(--cd-accent); outline-offset: 1px; }
-.cd button, .cd-msg button {
+:where(dialog.cd) input[type="text"]:focus-visible, :where(dialog.cd) input[type="search"]:focus-visible { outline: 2px solid var(--cd-accent); outline-offset: 1px; }
+:where(dialog.cd, dialog.cd-msg) button {
   font: inherit; color: inherit; background: transparent; border: 1px solid var(--cd-line);
   border-radius: 6px; padding: .35rem .7rem; cursor: pointer;
 }
-.cd button:hover:not(:disabled), .cd-msg button:hover { background: var(--cd-hover); }
-.cd button:focus-visible, .cd-msg button:focus-visible { outline: 2px solid var(--cd-accent); outline-offset: 1px; }
-.cd button:disabled { opacity: .4; cursor: default; }
-.cd button.cd-primary, .cd-msg button.cd-primary { background: var(--cd-accent); color: var(--cd-accent-fg); border-color: var(--cd-accent); }
-.cd button.cd-primary:hover:not(:disabled), .cd-msg button.cd-primary:hover { background: var(--cd-accent); filter: brightness(1.1); }
-.cd button.cd-icon { border-color: transparent; padding: .15rem .4rem; min-width: 1.7rem; }
-.cd button.cd-icon:hover:not(:disabled) { border-color: var(--cd-line); }
-.cd button.cd-danger { color: var(--cd-danger); }
+:where(dialog.cd) button:hover:not(:disabled), :where(dialog.cd-msg) button:hover { background: var(--cd-hover); }
+:where(dialog.cd, dialog.cd-msg) button:focus-visible { outline: 2px solid var(--cd-accent); outline-offset: 1px; }
+:where(dialog.cd) button:disabled { opacity: .4; cursor: default; }
+:where(dialog.cd, dialog.cd-msg) button.cd-primary { background: var(--cd-accent); color: var(--cd-accent-fg); border-color: var(--cd-accent); }
+:where(dialog.cd) button.cd-primary:hover:not(:disabled), :where(dialog.cd-msg) button.cd-primary:hover { background: var(--cd-accent); filter: brightness(1.1); }
+:where(dialog.cd) button.cd-icon { border-color: transparent; padding: .15rem .4rem; min-width: 1.7rem; }
+:where(dialog.cd) button.cd-icon:hover:not(:disabled) { border-color: var(--cd-line); }
+:where(dialog.cd) button.cd-danger { color: var(--cd-danger); }
 
 /* ---------- message dialog ---------- */
 dialog.cd-msg { width: min(24rem, calc(100vw - 2rem)); }
-.cd-msg form { padding: 1rem; }
-.cd-msg h2 { margin: 0 0 .5rem; font-size: 1.05rem; }
-.cd-msg p { margin: 0 0 1rem; white-space: pre-line; overflow-wrap: anywhere; }
-.cd-msg menu { display: flex; justify-content: flex-end; gap: .5rem; margin: 0; padding: 0; }
+:where(dialog.cd-msg) form { padding: 1rem; }
+:where(dialog.cd-msg) h2 { margin: 0 0 .5rem; font-size: 1.05rem; }
+:where(dialog.cd-msg) p { margin: 0 0 1rem; white-space: pre-line; overflow-wrap: anywhere; }
+:where(dialog.cd-msg) menu { display: flex; justify-content: flex-end; gap: .5rem; margin: 0; padding: 0; }
 
 /* Fingers: laptops with touchscreens and tablets. Big targets, 16px inputs (no iOS zoom). Drag is mouse-only; ▲▼ are the touch path. */
 @media (pointer: coarse) {
   dialog.cd { width: min(40rem, calc(100vw - 1rem)); height: min(90vh, 44rem); font-size: 16px; }
-  .cd button, .cd-msg button { min-height: 44px; }
-  .cd button.cd-icon { min-width: 44px; }
-  .cd input[type="text"], .cd input[type="search"], .cd select { min-height: 44px; font-size: 16px; }
-  .cd-check { width: 1.5rem; height: 1.5rem; }
-  .cd-row { padding: .15rem .5rem; margin-bottom: .45rem; }
+  :where(dialog.cd, dialog.cd-msg) button { min-height: 44px; }
+  :where(dialog.cd) button.cd-icon { min-width: 44px; }
+  :where(dialog.cd) input[type="text"], :where(dialog.cd) input[type="search"], :where(dialog.cd) select { min-height: 44px; font-size: 16px; }
+  :where(dialog.cd) .cd-check { width: 1.5rem; height: 1.5rem; }
+  :where(dialog.cd) .cd-row { padding: .15rem .5rem; margin-bottom: .45rem; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

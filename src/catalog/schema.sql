@@ -3,13 +3,31 @@
  *   MySQL 8.0+:       CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci
  *   MariaDB < 10.10:  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
  *   MariaDB >= 10.10: CHARACTER SET utf8mb4 COLLATE utf8mb4_uca1400_ai_ci
+ *   MySQL before 8.0.13 does not support DEFAULT (CURRENT_DATE)
+ *
+ * Text comparisons must be accent- and case-insensitive. External identifiers
+ * (for example, a Firebase auth ID) may require an explicit column collation
+ * matching the referenced identifier and its foreign key.
+ * These are collation choices; SQL syntax support varies by server version.
+ * The two definitions below are alternatives retained during refactoring.
+ * Select one before executing this file.
+ */
+
+/*
+ * Tag catalog for MySQL 8.0.16+.
+ * The API calculates used from the application's references and maintains
+ * sort_order on writes.
  */
 CREATE TABLE tag (
-    tag VARCHAR(32) NOT NULL PRIMARY KEY,
+    tag_id      MEDIUMINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    tag         VARCHAR(32) NOT NULL,
     active      ENUM('Yes', 'No') NOT NULL DEFAULT 'Yes',
     CONSTRAINT valid_active CHECK (active + 0 > 0),
-    icon        VARCHAR(64) NOT NULL DEFAULT '',
-    class     VARCHAR(128) NOT NULL DEFAULT '',
-    sort_order  SMALLINT UNSIGNED NOT NULL DEFAULT 9000,
-    since DATE NOT NULL DEFAULT(CURRENT_DATE)
-) ENGINE innodb CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    css         VARCHAR(128) NOT NULL DEFAULT '',
+    since       DATE NOT NULL DEFAULT (CURRENT_DATE),
+    sort_order  MEDIUMINT UNSIGNED NOT NULL DEFAULT 9000,
+
+    PRIMARY KEY (tag_id),
+    UNIQUE KEY unique_tag_name (tag),
+    KEY tag_order (sort_order, tag)
+) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

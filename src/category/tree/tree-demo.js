@@ -2,7 +2,7 @@
   'use strict';
   const host = document.getElementById('tree');
   const pending = new WeakMap();
-  const tree = new CategoryTree({ container: host, api: './api/category-tree', sort: 'custom', title: 'Product categories' });
+  const tree = new CategoryTree({ container: host, api: './api/category-tree', title: 'Product categories' });
 
   // The page owns these requests: each category has a separate content area,
   // including categories that also have subcategories.

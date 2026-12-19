@@ -7,6 +7,7 @@
  *   MySQL 8.0+:         CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci
  *   MariaDB < 10.10:    CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
  *   MariaDB >= 10.10:   CHARACTER SET utf8mb4 COLLATE utf8mb4_uca1400_ai_ci
+ *   MySQL before 8.0.13 does not support DEFAULT (CURRENT_DATE)
  *
  * The existing utf8mb4_unicode_ci is also a common choice across these
  * versions. Its _ci collation is case-insensitive and accent-insensitive;
@@ -36,8 +37,8 @@ CREATE TABLE category (
     sort_order  SMALLINT UNSIGNED NOT NULL DEFAULT 9000,
     since       DATE NOT NULL DEFAULT (CURRENT_DATE),
 
-    CONSTRAINT category_parent FOREIGN KEY (parent_id) REFERENCES category (category_id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT category_parent FOREIGN KEY (parent_id) REFERENCES category (category_id) ON DELETE RESTRICT ON UPDATE CASCADE,
 
-    UNIQUE KEY unique_category_in_scope (category, (IFNULL(parent_id, ''))),
-    KEY category_sibling_order (parent_id, sort_order, category)
+    UNIQUE KEY unique_category(category, (IFNULL(parent_id, ''))),
+    KEY category_sibling_order(parent_id, sort_order, category)
 ) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
