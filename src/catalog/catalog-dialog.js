@@ -65,7 +65,7 @@
     return node;
   }
 
-  const META_DEFAULTS = { idField: '', nameField: '', listKey: '', itemLabel: 'item', itemLabelPlural: '', title: 'Catalog', maxLength: 32, fields: [] };
+  const META_DEFAULTS = { idField: '', nameField: '', listKey: '', itemLabel: 'item', itemLabelPlural: '', title: 'Catalog', maxLength: 32, fields: [], reservedNames: [] };
   const FIELD_TYPES = ['bool', 'select', 'text', 'date', 'datetime', 'number'];
 
   class CatalogDialog {
@@ -126,6 +126,7 @@
       this.boolFilter = '';       // '' | 'yes' | 'no' for the field flagged filter:true
       this.selectedId = null;     // string id of the selected row (details shown in the status bar)
       this.fields = [];           // normalized meta.fields
+      this.reserved = new Set();  // folded meta.reservedNames for early client-side advice
       this.filterField = null;
       this.dragId = null;         // string id of the row being dragged
       this.build();
@@ -149,6 +150,7 @@
     decideName(name, exceptId = null) {
       if (!name) return { code: 'EMPTY', reason: `Please enter a ${this.meta.itemLabel} name.` };
       const folded = CatalogDialog.fold(name);
+      if (this.reserved.has(folded)) return { code: 'RESERVED', reason: `“${name}” is a reserved name.` };
       const isDuplicate = this.items.some(it => String(it.id) !== exceptId && CatalogDialog.fold(it.name) === folded);
       if (isDuplicate) return { code: 'DUPLICATE', reason: `“${name}” already exists.` };
       return { code: 'OK', reason: '' };
@@ -534,6 +536,8 @@
       if (!Array.isArray(rows)) throw new Error('unexpected reply');
       this.meta = { ...META_DEFAULTS, ...meta };                         // each reply fully replaces the schema (no stale fields)
       this.fields = CatalogDialog.normalizeFields(this.meta.fields);
+      this.reserved = new Set((Array.isArray(this.meta.reservedNames) ? this.meta.reservedNames : [])
+          .filter(n => typeof n === 'string' && n.trim() !== '').map(n => CatalogDialog.fold(n.trim())));
       const { idField, nameField } = this.meta;
       this.items = rows.map(r => {
         const { [idField]: id, [nameField]: name, ...f } = r;            // extra fields ride in item.f

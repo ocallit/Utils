@@ -1006,4 +1006,48 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     rowNamed(dialog, 'Hardware').querySelector('.cd-name').click();
     assert.strictEqual(dialog.elDetails.textContent, `Hardware · Since: ${expectedDate}`, 'since is formatted and shown in the status bar by default');
   });
+
+  QUnit.test('blocks meta.reservedNames client-side and safely handles missing or empty values', async function (assert) {
+    const mockFetch = this.win.fetch;
+    const requests = [];
+    let reservedMode = 'present';
+    this.win.fetch = async (...args) => {
+      const action = new URL(args[0], this.win.location.href).searchParams.get('action');
+      requests.push(action);
+      const response = await mockFetch(...args);
+      if (action !== 'list') return response;
+      const reply = await response.json();
+      if (reservedMode === 'present') reply.meta.reservedNames = [' Admin ', 'Sistema', '', null, 42];
+      else if (reservedMode === 'empty') reply.meta.reservedNames = [];
+      else if (reservedMode === 'null') reply.meta.reservedNames = null;
+      return new this.win.Response(JSON.stringify(reply), { status: response.status, headers: response.headers });
+    };
+
+    const dialog = await openDialog(this);
+    dialog.elInput.value = 'Ádmín';
+    dialog.elAdd.querySelector('button').click();
+    assert.ok(dialog.msgDlg.open, 'adding a reserved name shows early client-side warning');
+    assert.strictEqual(dialog.msgText.textContent, '“Ádmín” is a reserved name.', 'warning identifies the reserved name');
+    assert.deepEqual(requests, ['list'], 'no insert request was sent for a reserved name');
+    dialog.msgOk.click();
+    await new Promise(resolve => this.win.setTimeout(resolve, 0));
+
+    rowNamed(dialog, 'question').querySelector('[data-act="edit"]').click();
+    dialog.dlg.querySelector('.cd-edit').value = 'SISTEMA';
+    dialog.dlg.querySelector('[data-act="save"]').click();
+    assert.ok(dialog.msgDlg.open, 'renaming to a reserved name shows early client-side warning');
+    assert.strictEqual(dialog.msgText.textContent, '“SISTEMA” is a reserved name.', 'rename warning identifies the reserved name');
+    assert.deepEqual(requests, ['list'], 'no update request was sent for a reserved name');
+    dialog.msgOk.click();
+    await new Promise(resolve => this.win.setTimeout(resolve, 0));
+    assert.strictEqual(this.doc.activeElement, dialog.dlg.querySelector('.cd-edit'), 'focus returns to edit input');
+    dialog.destroy();
+
+    for (const mode of ['empty', 'null', 'missing']) {
+      reservedMode = mode;
+      const d = await openDialog(this);
+      assert.strictEqual(d.reserved.size, 0, `reserved set is empty when meta.reservedNames is ${mode}`);
+      d.destroy();
+    }
+  });
 });

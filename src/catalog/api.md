@@ -61,6 +61,7 @@ Called when the dialog opens, when the user clicks the **Refresh (`↻`)** butto
     "itemLabelPlural": "tags",        // OPTIONAL (string, default itemLabel + "s"): plural noun for UI copy
     "title": "Tags",                  // OPTIONAL (string, default "Catalog"): dialog heading
     "maxLength": 32,                  // OPTIONAL (number, default 32): max characters in add & rename inputs
+    "reservedNames": ["admin"],       // OPTIONAL (string[], default []): case/accent-insensitive names blocked early on add/rename (may be omitted or empty; server stays authoritative)
 
     // OPTIONAL (array, default []): extra per-row fields beyond id and name.
     "fields": [
@@ -135,6 +136,7 @@ Called when the dialog opens, when the user clicks the **Refresh (`↻`)** butto
 | **Special key: `css`** | When `meta.fields` declares `key: "css"`, its value (one or more space-separated CSS class names, skipping `cd`/`cd-*`) is applied directly onto `<span class="cd-name">` in both `R/O` and `R/W` modes. Styling those classes is the responsibility of the host page's CSS. |
 | **Special key: `active`** | Rows with `data-active="No"` or `data-active="false"` are automatically rendered italic and muted (`opacity: .65`). |
 | **Toolbar filter** | The first `bool` field with `"filter": true` adds an `All` / `<label>` / `Not <label>` dropdown next to Search. Editors (`R/W`) start on `All`; viewers (`R/O`) start on `<label>` (`"yes"`). |
+| **Reserved names** | `meta.reservedNames` may be omitted, `null`, or `[]`. Non-empty strings are folded (accent- and case-insensitive) so adding or renaming to a reserved name shows `“<name>” is a reserved name.` without sending a request. The server remains authoritative. |
 
 ### Value Formatting Rules (Status Bar & Controls)
 
