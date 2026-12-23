@@ -49,7 +49,7 @@ class Permiso {
     public static function permission(string $permissionName, string $userId = ''): string {
         $method = __METHOD__;
         $row = self::$sqlExecutor->row(
-          "SELECT /*$method*/ p.allowed_values, p.no_permission, IFNULL(pu.permission, '') FROM `permission` p
+          "SELECT /*$method*/ p.allowed_values, p.no_permission, IFNULL(pu.permission, '') AS permission FROM `permission` p
            LEFT JOIN `permission_user` pu ON pu.permission_name = p.permission_name AND pu.user_id = ?
            WHERE p.permission_name = ?",
           [$userId === '' ? self::$userId : $userId, $permissionName]
