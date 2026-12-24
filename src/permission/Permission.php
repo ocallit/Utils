@@ -136,7 +136,7 @@ class Permission {
           'label' => (string)($row['label'] ?? ''),
           'description' => (string)($row['description'] ?? ''),
           'values' => $row['allowed_values'],
-          'no_permission' => $row['no_permission'] ?? array_key_last('allowed_values'),
+          'no_permission' => $row['no_permission'] ?? array_key_last($row['allowed_values']),
         ];
     }
 

@@ -49,7 +49,7 @@ class Permiso {
     public static function permission(string $permissionName, string $userId = ''): string {
         $method = __METHOD__;
         $row = self::$sqlExecutor->row(
-          "SELECT /*$method*/ p.allowed_values, p.no_permission, IFNULL(pu.permission, '') FROM `permission` p
+          "SELECT /*$method*/ p.allowed_values, p.no_permission, IFNULL(pu.permission, '') AS permission FROM `permission` p
            LEFT JOIN `permission_user` pu ON pu.permission_name = p.permission_name AND pu.user_id = ?
            WHERE p.permission_name = ?",
           [$userId === '' ? self::$userId : $userId, $permissionName]
@@ -155,8 +155,10 @@ class Permiso {
 
     /** allowed_values of a permission row or a definition: decoded already, or the JSON text of the table. [] when it is not a valid JSON */
     protected static function allowedValuesOf(array $definition): array {
-        $allowed = $definition['allowed_values'] ?? [];
-        return is_array($allowed) ? $allowed : (json_decode((string)$allowed, true) ?: []);
+        $allowed = $definition['allowed_values'] ?? '[]';
+        if(!is_array($allowed)) // solveDefinition() already decoded it
+            $allowed = json_decode((string)$allowed, true);
+        return is_array($allowed) ? $allowed : [];
     }
 
     public static function clearCache(): void {
