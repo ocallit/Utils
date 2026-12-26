@@ -15,10 +15,13 @@
 .rjperm-page { margin: 0; background: var(--rjperm-bg); color: var(--rjperm-fg); font: 15px/1.4 system-ui, sans-serif; }
 .rjperm-main { width: 95%; margin: 0 auto; padding: 16px 0; }
 .rjperm-main h1 { font-size: 1.4rem; margin: 0 0 12px; }
+.rjperm-users-page { height: 100vh; height: 100dvh; }
+.rjperm-users-page .rjperm-main { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; min-height: 0; }
+.rjperm-users-page #rjpermUsers { flex: 1 1 0; min-height: 0; }
 
 
 
-.rjperm-toolbar { display: flex; gap: 8px; margin-bottom: 8px; }
+.rjperm-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .rjperm-toolbar .rjperm-search { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--rjperm-border); border-radius: 4px; background: var(--rjperm-bg); color: inherit; font: inherit; }
 .rjperm-toolbar .rjperm-export { padding: 6px 14px; border: 1px solid var(--rjperm-border); border-radius: 4px; background: var(--rjperm-bg); color: inherit; font: inherit; cursor: pointer; }
 
@@ -82,6 +85,13 @@
 .rjperm-value.rjperm-blue { background: var(--rjperm-blue-bg); }
 .rjperm-value.rjperm-gray { background: var(--rjperm-gray-bg); }
 .rjperm-value.rjperm-hex { background: rgba(127, 127, 127, .15); }
+.rjperm-user-permissions { white-space: normal; }
+.rjperm-user-permissions summary { cursor: pointer; }
+.rjperm-user-sections { display: flex; flex-flow: row wrap; justify-content: flex-start; align-items: flex-start; gap: 8px 24px; }
+.rjperm-user-section { max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
+.rjperm-user-permissions ul { margin: 2px 0; padding-left: 20px; }
+.rjperm-user-group { font-weight: 600; }
+.rjperm-description { white-space: pre-wrap; overflow-wrap: anywhere; }
 .rjperm-options { display: flex; flex-wrap: wrap; gap: 4px; }
 .rjperm-opt { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--rjperm-border); border-radius: 12px; cursor: pointer; white-space: nowrap; }
 .rjperm-opt:has(input:checked) { border-color: currentColor; background: rgba(127, 127, 127, .14); font-weight: 600; }
@@ -101,3 +111,18 @@
 .rjperm-table th, .rjperm-table td { border: 1px solid var(--rjperm-border); padding: 4px 8px; text-align: left; vertical-align: top; }
 .rjperm-table thead th { position: sticky; top: 0; background: var(--rjperm-border); font-weight: 600; }
 .rjperm-table tbody tr:nth-child(even) { background: rgba(127, 127, 127, .08); }
+
+@media print {
+  .tabulator-print-fullscreen {
+    --rjperm-bad: #b42318; --rjperm-bad-bg: #fee4e2; --rjperm-good: #067647; --rjperm-good-bg: #dcfae6;
+    --rjperm-warn: #93370d; --rjperm-warn-bg: #fef0c7; --rjperm-blue: #1d4ed8; --rjperm-blue-bg: #dbe7ff;
+    --rjperm-gray: #475467; --rjperm-gray-bg: #eaecf0;
+    color: #1d2129; font: 10pt/1.4 system-ui, sans-serif; print-color-adjust: exact; -webkit-print-color-adjust: exact;
+  }
+  .tabulator-print-fullscreen h1 { font-size: 16pt; margin: 0 0 12pt; }
+  .tabulator-print-fullscreen table { width: 100%; border-collapse: collapse; }
+  .tabulator-print-fullscreen th, .tabulator-print-fullscreen td { border: 1px solid #d0d5dd; padding: 5px 8px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .tabulator-print-fullscreen th { background: #f2f4f7; }
+  .tabulator-print-fullscreen thead { display: table-header-group; }
+  .tabulator-print-fullscreen .rjperm-user-section { break-inside: avoid; }
+}

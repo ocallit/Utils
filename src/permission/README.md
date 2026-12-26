@@ -6,17 +6,7 @@ A feature of the project: it lives at `src/permission/` and stands on `src/commo
 1. The tables are created by themselves the first time they are read and do not exist (needs a database user that can CREATE), with the accent and case insensitive collation of the server (`SqlExecutor::collationAiCi()`). Or run `permission.sql` by hand. It also inserts the permission `permissions` and the first administrator, `user_id` 1 (see below).
 2. Replace the `USER` block of `../common/context.php` (the one context of the project, with the database credentials of `../common/database.php`) with the project's session code: the `nick` and the `user_id` of the user that is using the application, and `users_select` (see below). Rules of the project: see `../common/README.md`.
 3. Developers define permissions with INSERT (`permission_name`, `section`, `subsection`, `label`, `description`, `allowed_values`, see below).
-4. Code asks (no editor loaded):
-   ```php
-   Permission::init($sql, $currentUserId, '/permission/'); // who is the user, where this directory is served
-   Permiso::permission('articles');          // 'R/W', 'R/O', ... the key of the current user
-   Permiso::permission('articles', $userId); // of another user
-   
-   
-   Permission::permission_definition('articles');    // section, subsection, label, description, values (key, label, icon, color, short_description, long_description), no_permission
-   Permission::access();                             // what the current user can do in the permission pages: Edit, R/O or None
-   ```
-   Compare with the keys that give something (`=== 'R/W'`, `=== 'Yes'`), never with the key that means no permission, it is not the same in every permission.
+
 
 ## Who can use the permission pages
 

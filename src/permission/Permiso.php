@@ -19,6 +19,7 @@ class Permiso {
     protected const ICON_VIEW = '<path d="M30 12c1.5-3 3.4-4.5 4.8-4.5s3.3 1.5 4.8 4.5c-1.5 3-3.4 4.5-4.8 4.5s-3.3-1.5-4.8-4.5z"/><circle cx="34.8" cy="12" r="1.5"/>';
 
     protected static ?SqlExecutor $sqlExecutor = null;
+
     protected static string $userId = '';
     /** user id => the valid key of MANAGE_PERMISSIONS: the only thing kept, for mayEditPermissions() and mayReadPermissions() */
     protected static array $usersMayViewEditPermissionsCache = [];
@@ -135,6 +136,10 @@ class Permiso {
         return array_map(fn(array $row) => self::solveDefinition($row), $rows);
     }
 
+    public static function clearCache(): void {
+        self::$usersMayViewEditPermissionsCache = [];
+    }
+
     /** A row of permission with allowed_values decoded (an item without key is dropped, label missing is the key, the other fields missing are '') and no_permission solved */
     protected static function solveDefinition(array $row): array {
         $values = [];
@@ -161,9 +166,7 @@ class Permiso {
         return is_array($allowed) ? $allowed : [];
     }
 
-    public static function clearCache(): void {
-        self::$usersMayViewEditPermissionsCache = [];
-    }
+
 
     //region Edit Permissions who may view or edit and paint wired buttons **********************************
     /** True for who edits permissions (Edit of MANAGE_PERMISSIONS). $userId '' is the init user */
@@ -263,9 +266,9 @@ class Permiso {
 
     protected static function setCollator($locale): void {
         self::$collator = new Collator($locale);
-        self::$collator->setAttribute(Collator::STRENGTH, Collator::PRIMARY);
-        self::$collator->setAttribute(Collator::CASE_FIRST, Collator::ON);
-       // self::$collator->setAttribute(Collator::NUMERIC_COLLATION, Collator::ON);
+        //   self::$collator->setAttribute(Collator::STRENGTH, Collator::PRIMARY);
+        //   self::$collator->setAttribute(Collator::CASE_FIRST, Collator::ON);
+    //    self::$collator->setAttribute(Collator::NUMERIC_COLLATION, Collator::ON);
     }
     //endregion
 
@@ -292,7 +295,7 @@ class Permiso {
      * Creates the tables of permission.sql, with the utf8mb4 collation that ignores accents and case that this server has
      * (utf8mb4_0900_ai_ci on MySQL 8.0.1+, utf8mb4_unicode_ci on older MySQL and MariaDB: SqlExecutor::collationAiCi(), Sqler 1.50.0+).
      */
-    public static function createTable(): void {
+    protected static function createTable(): void {
         $script = file_get_contents(__DIR__ . '/permission.sql');
         if($script === false)
             throw new RuntimeException('permission.sql was not found next to Permission.php');
@@ -305,7 +308,7 @@ class Permiso {
      * the table definitions, and still runs by hand.
      * @return string[]
      */
-    public static function createTableStatements(string $script, string $collation): array {
+    protected static function createTableStatements(string $script, string $collation): array {
         if(!preg_match('/^[a-z0-9_]+$/', $collation))
             throw new InvalidArgumentException("Not a collation name: $collation");
         $script = preg_replace('/^\s*--.*$/m', '', $script);

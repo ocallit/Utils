@@ -40,7 +40,6 @@ The permission `roles` (inserted by `role.sql`) rules this feature, through the 
 ## Developers
 
 ```php
-Role::check();                                   // reports what is wrong: role 1 missing or without Edit of 'roles' or without users, keys given that are not keys; also Permission::check()
 Role::forget_user($userId, 'dev', 'user deleted');  // when a user is deleted: history (delete) of its role_user rows, then delete them
 Role::delete_role(3, 'dev');                     // history of role, role_user and permission_role (delete), then delete
 ```

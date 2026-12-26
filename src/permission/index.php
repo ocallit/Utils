@@ -26,23 +26,23 @@ if(!Permiso::mayReadPermissions()) { // Edit or R/O of the permission 'permissio
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Permissions</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.0/dist/css/tabulator.min.css">
-    <link rel="stylesheet" href="../tabulator/tabulator_select.css">
-    <link rel="stylesheet" href="permission.css">
-    <link rel="stylesheet" href="../history/history.css">
+    <link rel="stylesheet" href="../tabulator_select/tabulator_select.css">
+    <link rel="stylesheet" href="permission.css?v=<?= (int)@filemtime(__DIR__ . '/permission.css') ?>">
+    <link rel="stylesheet" href="./../history/history.css">
     <?php /* the user-classifier of the buttons of the table: clasificame is the sibling feature, ../clasificame/src/ */ ?>
-    <link rel="stylesheet" href="../clasificame/src/clasificador.css"><link rel="stylesheet" href="../clasificame/src/clasificador_tabs.css">
+    <link rel="stylesheet" href="./../clasificame/src/clasificador.css"><link rel="stylesheet" href="../clasificame/src/clasificador_tabs.css">
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js" defer></script>
-    <script src="../clasificame/src/clasificador.js" defer></script><script src="../clasificame/src/clasificador_tabs.js" defer></script>
+    <script src="./../clasificame/src/clasificador.js" defer></script><script src="../clasificame/src/clasificador_tabs.js" defer></script>
 </head>
-<body class="rjperm-page">
+<body>
 <main class="rjperm-main">
     <h1>Permissions</h1>
-    <p><a href="defined.php">The defined permissions: assign users to them</a></p>
+    <p><a href="users.php">Users and their permissions</a> · <a href="defined.php">The defined permissions: assign users to them</a></p>
     <div id="rjpermTable"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.0/dist/js/tabulator.min.js"></script>
-<script src="../tabulator/tabulator_select.js"></script>
-<script src="permission.js?v=<?= (int)@filemtime(__DIR__ . "/permission.js") ?>"></script>
+<script src="./../tabulator_select/tabulator_select.js"></script>
+<script src="permission.js?v=<?= time() ?>"></script>
 <?php /* the clasificame scripts of the head with defer: they run before DOMContentLoaded, so the table init waits for it */ ?>
 <script>document.addEventListener('DOMContentLoaded', () => rjPermTable.init(document.getElementById('rjpermTable')));</script>
 </body>

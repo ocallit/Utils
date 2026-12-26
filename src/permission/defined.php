@@ -23,8 +23,8 @@ if(Permiso::has(Permiso::MANAGE_PERMISSIONS, Permiso::NO_PERMISSION)) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Defined permissions</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.0/dist/css/tabulator.min.css">
-    <link rel="stylesheet" href="../tabulator/tabulator_select.css">
-    <link rel="stylesheet" href="permission.css">
+    <link rel="stylesheet" href="../tabulator_select/tabulator_select.css">
+    <link rel="stylesheet" href="permission.css?v=<?= (int)@filemtime(__DIR__ . '/permission.css') ?>">
     <?php /* the user-classifier of the buttons of the table: clasificame is the sibling feature, ../clasificame/src/ */ ?>
     <link rel="stylesheet" href="../clasificame/src/clasificador.css"><link rel="stylesheet" href="../clasificame/src/clasificador_tabs.css">
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js" defer></script>
@@ -37,7 +37,7 @@ if(Permiso::has(Permiso::MANAGE_PERMISSIONS, Permiso::NO_PERMISSION)) {
     <div id="rjpermTable"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.0/dist/js/tabulator.min.js"></script>
-<script src="../tabulator/tabulator_select.js"></script>
+<script src="../tabulator_select/tabulator_select.js"></script>
 <script src="permission.js?v=<?= (int)@filemtime(__DIR__ . "/permission.js") ?>"></script>
 <?php /* the clasificame scripts of the head with defer: they run before DOMContentLoaded, so the table init waits for it */ ?>
 <script>document.addEventListener('DOMContentLoaded', () => rjPermDefined.init(document.getElementById('rjpermTable')));</script>

@@ -81,11 +81,11 @@ class Role {
      * @return string the key: no role gives it, blank or not one of the keys: the no permission key. Permission not defined: 'Nada'
      */
     public static function user_permission(string $permission_name, ?string $user_id = null): string {
-        $definition = Permission::permission_definition($permission_name);
+        $definition = Permiso::definition($permission_name);
         if($definition === null)
             return self::NADA;
         $user = trim($user_id ?? self::$userId);
-        $given = $user === '' ? [] : (self::grantsOf($user)[Permission::normalize($permission_name)] ?? []);
+        $given = $user === '' ? [] : (self::grantsOf($user)[$permission_name] ?? []);
         return self::strongest($given, $definition);
     }
 
@@ -94,7 +94,7 @@ class Role {
      * is not defined. can('articles', <the no permission key>) is always true.
      */
     public static function can(string $permission_name, string $at_least_key, ?string $user_id = null): bool {
-        $definition = Permission::permission_definition($permission_name);
+        $definition = Permiso::definition($permission_name);
         if($definition === null)
             return false;
         $keys = array_column($definition['values'], 'key');
@@ -153,7 +153,7 @@ class Role {
         self::$grants[$userId] = [];
         $rows = $sql->array("SELECT pr.`permission_name`, pr.`permission` FROM `role_user` ru JOIN `permission_role` pr ON pr.`role_id` = ru.`role_id` WHERE ru.`user_id` = ?", [$userId]);
         foreach($rows as $row)
-            self::$grants[$userId][Permission::normalize($row['permission_name'])][] = (string)$row['permission'];
+            self::$grants[$userId][$row['permission_name']][] = (string)$row['permission'];
         return self::$grants[$userId];
     }
 
@@ -186,42 +186,22 @@ class Role {
      */
     public static function createTable(): void {
         $sql = self::sql();
-        Permiso::createTable(); // CREATE TABLE IF NOT EXISTS and INSERT IGNORE: nothing changes when they are there
         $script = file_get_contents(__DIR__ . '/role.sql');
         if($script === false)
             throw new RuntimeException('role.sql was not found next to Role.php');
-        foreach(Permiso::createTableStatements($script, $sql->collationAiCi()) as $statement)
+        foreach(self::createTableStatements($script, $sql->collationAiCi()) as $statement)
             $sql->query($statement);
-        Permiso::clearCache(); // role.sql inserted the permission 'roles': the definitions read before it must not be kept
+    }
+
+    protected static function createTableStatements(string $script, string $collation): array {
+        if(!preg_match('/^[a-z0-9_]+$/', $collation))
+            throw new InvalidArgumentException("Not a collation name: $collation");
+        $script = preg_replace('/^\s*--.*$/m', '', $script);
+        $script = str_replace('utf8mb4_unicode_ci', $collation, $script);
+        return array_values(array_filter(array_map('trim', preg_split('/;\s*(?:\n|$)/', $script))));
     }
 
     // ---------------------------------------------------------------- developer tools
-
-    /**
-     * Looks at the roles and what they give; Permission::check() looks at the definitions (and fills no_permission). Nothing of the roles is changed.
-     * @return array{fixed: string[], problems: string[]}
-     */
-    public static function check(bool $fix = true, string $by = 'System'): array {
-        $sql = self::sql();
-        $report = Permission::check($fix, $by);
-        $roles = $sql->keyValue("SELECT `role_id`, `role` FROM `role` ORDER BY `role_id`");
-        if(!isset($roles[self::ADMIN_ROLE]))
-            $report['problems'][] = 'role ' . self::ADMIN_ROLE . ' (Administrators) does not exist: INSERT INTO role (role_id, role) VALUES (' . self::ADMIN_ROLE . ", 'Administrators')";
-        $adminKey = (string)$sql->firstValue("SELECT `permission` FROM `permission_role` WHERE `role_id` = ? AND `permission_name` = ?", [self::ADMIN_ROLE, self::ADMIN], '');
-        if($adminKey !== Permiso::EDIT)
-            $report['problems'][] = 'role ' . self::ADMIN_ROLE . " does not give Edit of '" . self::ADMIN . "': nobody is sure to edit roles. INSERT INTO permission_role (role_id, permission_name, permission) VALUES (" . self::ADMIN_ROLE . ", '" . self::ADMIN . "', 'Edit')";
-        if((int)$sql->firstValue("SELECT COUNT(*) FROM `role_user` WHERE `role_id` = ?", [self::ADMIN_ROLE], '0') === 0)
-            $report['problems'][] = 'nobody is in role ' . self::ADMIN_ROLE . " (Administrators): INSERT INTO role_user (role_id, user_id, nick) VALUES (" . self::ADMIN_ROLE . ", '<id>', '<nick>')";
-        foreach($sql->array("SELECT pr.`role_id`, pr.`permission_name`, pr.`permission`, p.`allowed_values`, p.`no_permission` FROM `permission_role` pr JOIN `permission` p ON p.`permission_name` = pr.`permission_name` ORDER BY pr.`role_id`, pr.`permission_name`") as $row) {
-            $definition = Permission::definitionOf($row);
-            if($definition === null)
-                continue; // Permission::check() said it
-            if(Permiso::validOrNoPermission($row, (string)$row['permission']) !== $row['permission'])
-                $report['problems'][] = ($roles[$row['role_id']] ?? ('role ' . $row['role_id'])) . ", {$row['permission_name']}: gives '{$row['permission']}', not one of the keys: read as the no permission key";
-        }
-        self::flush();
-        return $report;
-    }
 
     /**
      * Deletes a role and, by the foreign keys, its users and its permissions. First the history of the three tables (action delete): the database

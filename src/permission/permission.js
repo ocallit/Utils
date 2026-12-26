@@ -217,7 +217,7 @@
     ];
     const TABLE_CSV = [
         ['User id', r => r.user_id], ['Nick', r => r.nick], ['Section', r => r.section], ['Subsection', r => r.subsection], ['Permission', r => r.label],
-        ['Permission name', r => r.permission_name], ['Key', r => r.key], ['Label', r => r.key_label], ['Last changed', r => r.last_changed], ['Changed by', r => r.last_changed_by],
+        ['Permission name', r => r.permission_name], ['Description', r => r.description], ['Key', r => r.key], ['Label', r => r.key_label], ['Last changed', r => r.last_changed], ['Changed by', r => r.last_changed_by],
     ];
 
     /** the read only view: a plain table (one row per permission, same columns as the CSV) that pastes clean into Word or Excel */
@@ -442,8 +442,67 @@
     };
 
     // ---------------------------------------------------------------- main page table
+    /** Pick a user from the project's users select and open all of their permissions. */
+    function userPicker(id) {
+        const picker = el('input', {type: 'text', className: 'rjperm-picker', placeholder: 'Add user… (type a nick)', ariaLabel: 'Choose a user', autocomplete: 'off'});
+        picker.setAttribute('list', id);
+        const pickable = el('datalist', {id});
+        const pickIds = new Map();
+        let pickTimer = 0, request = 0;
+        picker.addEventListener('input', () => {
+            clearTimeout(pickTimer);
+            const current = ++request;
+            if (pickIds.has(picker.value)) {
+                rjPermDialog.open({user_id: pickIds.get(picker.value)});
+                picker.value = '';
+                return;
+            }
+            pickTimer = setTimeout(async () => {
+                try {
+                    const found = await call('users', {search: picker.value.trim()});
+                    if (current !== request) return;
+                    pickIds.clear();
+                    pickable.replaceChildren(...found.users.map(u => {
+                        pickIds.set(u.nick, u.user_id);
+                        return el('option', {value: u.nick});
+                    }));
+                } catch (e) { if (current === request) showError(e); }
+            }, 250);
+        });
+        return [picker, pickable];
+    }
+
     /** a grants row is one user and one permission: rjid is the index of the table (rjTabSelect remembers the marked rows by it) */
     const keyed = rows => rows.map(r => ({...r, rjid: r.user_id + '\u0000' + r.permission_name}));
+
+    /** Two independent controls for the optional permission columns. */
+    function permissionColumnButtons(getTable) {
+        return [['permission_name', 'permission name', false], ['description', 'description', true]].map(([field, label, initial]) => {
+            let visible = initial;
+            const button = el('button', {type: 'button', className: 'rjperm-export'});
+            const update = () => {
+                button.textContent = (visible ? 'Hide ' : 'Show ') + label;
+                button.setAttribute('aria-pressed', String(visible));
+            };
+            button.addEventListener('click', () => {
+                visible = !visible;
+                if (visible) getTable().showColumn(field); else getTable().hideColumn(field);
+                update();
+            });
+            update();
+            return button;
+        });
+    }
+
+    const descriptionColumn = () => ({title: 'Description', field: 'description', minWidth: 180, widthGrow: 2, variableHeight: true,
+        headerFilter: 'input', headerFilterFunc: (hv, cv) => filterTest(hv, cv),
+        formatter: cell => el('span', {className: 'rjperm-description', textContent: cell.getValue() || ''})});
+
+    function printButton(getTable) {
+        const button = el('button', {type: 'button', className: 'rjperm-export', textContent: 'Print / Save as PDF'});
+        button.addEventListener('click', () => getTable().print('active', false, {rowHeaders: false, columnCalcs: false}));
+        return button;
+    }
 
     const rjPermTable = {
         table: null,
@@ -487,10 +546,11 @@
                 },
                 {title: '#', formatter: 'rownum', width: 50, headerSort: false, hozAlign: 'right'},
                 {title: 'Nick', ...text('nick'), minWidth: 100, widthGrow: 1},
-                {title: 'User id', ...text('user_id'), minWidth: 120, widthGrow: 2},
                 {title: 'Section', ...text('section'), minWidth: 90, widthGrow: 1},
                 {title: 'Subsection', ...text('subsection'), minWidth: 90, widthGrow: 1},
                 {title: 'Permission', ...text('label'), minWidth: 140, widthGrow: 2},
+                {title: 'Permission name', ...text('permission_name'), visible: false, minWidth: 120, widthGrow: 1},
+                descriptionColumn(),
                 {
                     title: 'Has', field: 'key_label', minWidth: 120, widthGrow: 1,
                     headerFilter: 'input',
@@ -504,34 +564,14 @@
                 {title: 'Changed by', ...text('last_changed_by'), minWidth: 90, widthGrow: 1},
             ];
 
-            // a user that has no row yet is chosen here: type a nick, the users select of the server answers
-            const picker = el('input', {type: 'text', className: 'rjperm-picker', placeholder: 'Add user… (type a nick)', ariaLabel: 'Choose a user', autocomplete: 'off'});
-            picker.setAttribute('list', 'rjperm_users'); // input.list is read only
-            const pickable = el('datalist', {id: 'rjperm_users'});
-            const pickIds = new Map();
-            let pickTimer = 0;
-            picker.addEventListener('input', () => {
-                if (pickIds.has(picker.value)) { // chosen from the list
-                    rjPermDialog.open({user_id: pickIds.get(picker.value)});
-                    picker.value = '';
-                    return;
-                }
-                clearTimeout(pickTimer);
-                pickTimer = setTimeout(async () => {
-                    try {
-                        const found = await call('users', {search: picker.value.trim()});
-                        pickIds.clear();
-                        pickable.replaceChildren(...found.users.map(u => { const text = u.nick + ' (' + u.user_id + ')'; pickIds.set(text, u.user_id); return el('option', {value: text}); }));
-                    } catch (e) { showError(e); }
-                }, 250);
-            });
+            const [picker, pickable] = userPicker('rjperm_users');
             const search = el('input', {type: 'search', className: 'rjperm-search', placeholder: 'Search', ariaLabel: 'Search permissions'});
             const exportButton = el('button', {type: 'button', className: 'rjperm-export', textContent: 'Export CSV'});
             const legend = el('div', {className: 'rjperm-legend', textContent: 'The permissions each user has been given (a user without a row has the no permission key). Column filters: text (contains) · >5 >=5 <b <=b =x !=x (numbers as numbers, text alphabetically: aba < boat) · !x (does not contain) · a..c (between, included). Shift + click a header to sort by several columns.'});
-            container.before(el('div', {className: 'rjperm-toolbar'}, picker, pickable, search, exportButton), legend);
+            container.before(el('div', {className: 'rjperm-toolbar'}, picker, pickable, search, ...permissionColumnButtons(() => this.table), exportButton, printButton(() => this.table)), legend);
             let words = [];
             const searchFilter = row => { // addFilter / removeFilter: setFilter would drop the marked / unmarked view of rjTabSelect
-                const haystack = norm([row.nick, row.user_id, row.section, row.subsection, row.label, row.permission_name, row.key_label, row.key].join(' '));
+                const haystack = norm([row.nick, row.section, row.subsection, row.label, row.permission_name, row.description, row.key_label, row.key].join(' '));
                 return words.every(w => haystack.includes(w));
             };
             search.addEventListener('input', () => {
@@ -548,6 +588,7 @@
                 layout: 'fitColumns',
                 movableColumns: true,
                 maxHeight: '75vh',
+                printHeader: '<h1>Permissions by assignment</h1>',
                 columns,
                 initialSort: [{column: 'section', dir: 'asc'}, {column: 'subsection', dir: 'asc'}, {column: 'label', dir: 'asc'}, {column: 'nick', dir: 'asc'}],
                 placeholder: 'No permission has been given yet',
@@ -561,10 +602,92 @@
         },
     };
 
+    // ---------------------------------------------------------------- users and their granted permissions
+    const usersFromGrants = rows => {
+        const users = new Map();
+        rows.forEach(row => {
+            if (row.is_none || row.key === '') return;
+            if (!users.has(row.user_id)) users.set(row.user_id, {user_id: row.user_id, nick: row.nick, permissions: []});
+            const user = users.get(row.user_id);
+            if (!user.nick && row.nick) user.nick = row.nick;
+            user.permissions.push(row);
+        });
+        return Array.from(users.values(), user => ({...user, permissionsText: user.permissions.map(row => [row.section, row.subsection, row.label].filter(Boolean).join(' › ') + ': ' + row.key_label).join(' · ')}));
+    };
+
+    function userPermissionsList(cell, interactive = true) {
+        const permissions = cell.getData().permissions;
+        const details = el('details', {className: 'rjperm-user-permissions', open: true},
+            el('summary', {textContent: permissions.length + (permissions.length === 1 ? ' permission' : ' permissions')}));
+        const sections = new Map();
+        permissions.forEach(row => {
+            if (!sections.has(row.section)) sections.set(row.section, new Map());
+            const subsections = sections.get(row.section);
+            if (!subsections.has(row.subsection)) subsections.set(row.subsection, []);
+            subsections.get(row.subsection).push(row);
+        });
+        const list = el('div', {className: 'rjperm-user-sections'});
+        sections.forEach((subsections, section) => {
+            const sectionList = el('ul');
+            subsections.forEach((rows, subsection) => {
+                const target = subsection ? el('ul') : sectionList;
+                rows.forEach(row => target.append(el('li', {}, row.label + ': ',
+                    valueNode({label: row.key_label, icon: row.icon, color: row.color, short_description: row.key}, row.key))));
+                if (subsection) sectionList.append(el('li', {}, el('span', {className: 'rjperm-user-group', textContent: subsection}), target));
+            });
+            list.append(el('div', {className: 'rjperm-user-section'}, el('strong', {textContent: section || 'General'}), sectionList));
+        });
+        details.append(list);
+        if (interactive) details.addEventListener('toggle', () => cell.getRow().normalizeHeight());
+        return details;
+    }
+
+    const rjPermUsers = {
+        table: null,
+        async init(container) {
+            if (typeof Tabulator === 'undefined' || typeof rjTabSelect === 'undefined') { container.append(errorNode(new Error('Error: the table library (Tabulator, rjTabSelect) did not load.'))); return; }
+            try {
+                const data = await call('grants');
+                const [picker, pickable] = userPicker('rjperm_users_by_user');
+                const search = el('input', {type: 'search', className: 'rjperm-search', placeholder: 'Search users or permissions', ariaLabel: 'Search users or permissions'});
+                const exportButton = el('button', {type: 'button', className: 'rjperm-export', textContent: 'Export CSV'});
+                exportButton.addEventListener('click', () => exportCsv(this.table.getData('active'),
+                    [['Nick', row => row.nick], ['Permissions', row => row.permissionsText]], 'users_permissions.csv'));
+                container.before(el('div', {className: 'rjperm-toolbar'}, picker, pickable, search, exportButton, printButton(() => this.table)),
+                    el('div', {className: 'rjperm-legend', textContent: 'Users with at least one granted permission. Permissions not listed mean no permission.'}));
+                const text = field => ({field, headerFilter: 'input', headerFilterFunc: (hv, cv) => filterTest(hv, cv)});
+                this.table = rjTabSelect(container, {
+                    data: usersFromGrants(data.rows), index: 'user_id', layout: 'fitColumns', movableColumns: true, height: '100%',
+                    printHeader: '<h1>Users and permissions</h1>',
+                    columns: [
+                        {title: '', width: 90, headerSort: false, formatter: () => el('span', {className: 'rjperm-actions'}, el('button', {type: 'button', textContent: data.access === 'Edit' ? 'Edit' : 'View'})),
+                            cellClick: (ev, cell) => { if (ev.target.closest('button')) rjPermDialog.open({user_id: cell.getData().user_id}); }},
+                        {title: 'Nick', ...text('nick'), minWidth: 120, widthGrow: 1},
+                        {title: 'Permissions', ...text('permissionsText'), minWidth: 220, widthGrow: 4, variableHeight: true,
+                            formatter: userPermissionsList, formatterPrint: cell => userPermissionsList(cell, false)},
+                    ],
+                    initialSort: [{column: 'nick', dir: 'asc'}], placeholder: 'No user has a permission yet',
+                }, {sumCols: {nick: {f: 'count'}}}).table;
+                let words = [];
+                const searchFilter = row => words.every(word => norm([row.nick, row.permissionsText].join(' ')).includes(word));
+                search.addEventListener('input', () => {
+                    const had = words.length > 0;
+                    words = norm(search.value).split(/\s+/).filter(Boolean);
+                    if (!words.length) { if (had) this.table.removeFilter(searchFilter); return; }
+                    if (had) this.table.refreshFilter(); else this.table.addFilter(searchFilter);
+                });
+                document.addEventListener('rjperm:saved', async () => {
+                    try { this.table.replaceData(usersFromGrants((await call('grants')).rows)); }
+                    catch (e) { showError(e); }
+                });
+            } catch (e) { container.append(errorNode(e)); }
+        },
+    };
+
     // ---------------------------------------------------------------- page of the defined permissions
     const DEFINED_CSV = [
-        ['Section', r => r.section], ['Subsection', r => r.subsection], ['Permission', r => r.label], ['Permission name', r => r.permission_name],
-        ['Keys', r => r.values.map(v => v.key).join(' | ')], ['No permission key', r => r.no_permission], ['Users', r => r.users],
+        ['Section', r => r.section], ['Subsection', r => r.subsection], ['Permission', r => r.label], ['Permission name', r => r.permission_name], ['Description', r => r.description],
+        ['Keys', r => r.values.map(v => v.key).join(' | ')], ['No permission key', r => r.no_permission], ['# of Users', r => r.users],
     ];
     const rjPermDefined = {
         table: null,
@@ -600,7 +723,8 @@
                 {title: 'Section', ...text('section'), minWidth: 90, widthGrow: 1},
                 {title: 'Subsection', ...text('subsection'), minWidth: 90, widthGrow: 1},
                 {title: 'Permission', ...text('label'), minWidth: 140, widthGrow: 2},
-                {title: 'Name', ...text('permission_name'), minWidth: 120, widthGrow: 1},
+                {title: 'Permission name', ...text('permission_name'), visible: false, minWidth: 120, widthGrow: 1},
+                descriptionColumn(),
                 {
                     title: 'Keys', field: 'values', headerSort: false, minWidth: 160, widthGrow: 3,
                     headerFilter: 'input', headerFilterFunc: (hv, cv, row) => filterTest(hv, row.values.map(v => v.key + ' ' + v.label).join(' ')),
@@ -613,12 +737,12 @@
                     },
                 },
                 {title: 'No permission', ...text('no_permission'), minWidth: 100, widthGrow: 1},
-                {title: 'Users', field: 'users', hozAlign: 'right', headerFilter: 'input', headerFilterFunc: (hv, cv) => filterTest(hv, cv), minWidth: 70},
+                {title: '# of Users', field: 'users', hozAlign: 'right', headerFilter: 'input', headerFilterFunc: (hv, cv) => filterTest(hv, cv), minWidth: 90},
             ];
             const search = el('input', {type: 'search', className: 'rjperm-search', placeholder: 'Search', ariaLabel: 'Search permissions'});
             const exportButton = el('button', {type: 'button', className: 'rjperm-export', textContent: 'Export CSV'});
             const legend = el('div', {className: 'rjperm-legend', textContent: 'The defined permissions. ' + (canEdit ? '✎ assigns users to the keys of a permission, 👥 shows them. ' : '👥 shows the users of a permission. ') + 'Users: how many have a key other than the no permission key.'});
-            container.before(el('div', {className: 'rjperm-toolbar'}, search, exportButton), legend);
+            container.before(el('div', {className: 'rjperm-toolbar'}, search, ...permissionColumnButtons(() => this.table), exportButton, printButton(() => this.table)), legend);
             let words = [];
             const searchFilter = row => { // addFilter / removeFilter: setFilter would drop the marked / unmarked view of rjTabSelect
                 const haystack = norm([row.section, row.subsection, row.label, row.permission_name, row.description, ...row.values.map(v => v.key + ' ' + v.label)].join(' '));
@@ -637,6 +761,7 @@
                 layout: 'fitColumns',
                 movableColumns: true,
                 maxHeight: '75vh',
+                printHeader: '<h1>Defined permissions</h1>',
                 columns,
                 initialSort: [{column: 'section', dir: 'asc'}, {column: 'label', dir: 'asc'}],
                 placeholder: 'No permission has been defined yet',
@@ -670,5 +795,6 @@
     window.rjPermDialog = rjPermDialog;
     window.rjPermAssign = rjPermAssign;
     window.rjPermTable = rjPermTable;
+    window.rjPermUsers = rjPermUsers;
     window.rjPermDefined = rjPermDefined;
 })();

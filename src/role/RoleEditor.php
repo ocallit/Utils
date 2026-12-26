@@ -235,7 +235,7 @@ class RoleEditor {
             $given[$row['permission_name']][] = $row;
         $rows = [];
         foreach($permissions as $row) {
-            $definition = Permission::definitionOf($row);
+            $definition = $this->definitionAcompleta($row);
             $roles = [];
             foreach($given[$row['permission_name']] ?? [] as $g) {
                 if($definition === null)
@@ -382,7 +382,7 @@ class RoleEditor {
         $rows = [];
         foreach(Role::ensureTable(fn() => $this->sql->array($query, [$roleId])) as $row) {
             $out = $this->keyRow($row) + ['description' => (string)$row['description']];
-            $definition = Permission::definitionOf($row);
+            $definition = $this->definitionAcompleta($row);
             $out['invalid'] = $definition === null;
             $out['values'] = $definition['values'] ?? [];
             $out['no_permission'] = $definition['no_permission'] ?? '';
@@ -408,7 +408,7 @@ class RoleEditor {
         foreach($changes as $change) {
             $name = (string)($change['permission_name'] ?? '');
             $permission = $this->sql->row("SELECT * FROM `permission` WHERE `permission_name` = ?", [$name]);
-            $definition = empty($permission) ? null : Permission::definitionOf($permission);
+            $definition = empty($permission) ? null : $this->definitionAcompleta($permission);
             if($definition === null) {
                 $errors[$name] = empty($permission) ? 'Unknown permission' : 'The definition of this permission is not valid';
                 continue;
@@ -486,7 +486,7 @@ class RoleEditor {
         $permissions = [];
         $query = "SELECT p.* FROM `permission` p" . ($where === '' ? '' : " WHERE $where") . " ORDER BY p.`section`, p.`subsection`, p.`label`, p.`permission_name`";
         foreach($this->sql->array($query, $parameters) as $row) {
-            $definition = Permission::definitionOf($row);
+            $definition = $this->definitionAcompleta($row);
             $out = ['permission_name' => $row['permission_name'], 'section' => $row['section'], 'subsection' => $row['subsection'],
               'label' => $row['label'] !== '' ? $row['label'] : $row['permission_name'], 'description' => (string)$row['description'], 'invalid' => $definition === null];
             if($definition === null) {
@@ -506,6 +506,17 @@ class RoleEditor {
         return ['user_id' => $userId, 'nick' => $this->nickOf($userId), 'known' => $this->user($userId) !== null, 'roles' => $roles, 'permissions' => $permissions];
     }
 
+    protected function definitionAcompleta(array $row): ?array {
+        return [
+            'permission_name' => $row['permission_name'],
+            'section' => (string)($row['section'] ?? ''),
+            'subsection' => (string)($row['subsection'] ?? ''),
+            'label' => (string)($row['label'] ?? ''),
+            'description' => (string)($row['description'] ?? ''),
+            'values' => $row['allowed_values'],
+            'no_permission' => $row['no_permission'] ?? array_key_last($row['allowed_values']),
+        ];
+    }
     /**
      * Puts the user in exactly these roles (history of each change). The acting user cannot take themself out of role 1. A user that is not in
      * the users table is left alone (skipped true).
@@ -551,7 +562,7 @@ class RoleEditor {
 
     /** a row of permission (+ saved, last_changed, last_changed_by) as the views show it: what the key given means */
     protected function keyRow(array $row): array {
-        $definition = Permission::definitionOf($row + ['permission_name' => $row['permission_name']]);
+        $definition = $this->definitionAcompleta($row + ['permission_name' => $row['permission_name']]);
         $saved = $row['saved'];
         $key = $definition === null ? '' : Permiso::validOrNoPermission($row, (string)$saved);
         $value = $definition === null ? null : $this->valueOf($definition, $key);
@@ -581,7 +592,7 @@ class RoleEditor {
     protected function givenByRole(): array {
         $given = [];
         foreach($this->sql->array("SELECT pr.`role_id`, pr.`permission_name`, pr.`permission`, p.`allowed_values`, p.`no_permission` FROM `permission_role` pr JOIN `permission` p ON p.`permission_name` = pr.`permission_name`") as $row) {
-            $definition = Permission::definitionOf($row);
+            $definition = $this->definitionAcompleta($row);
             if($definition !== null && Permiso::validOrNoPermission($row, (string)$row['permission']) !== $definition['no_permission'])
                 $given[(int)$row['role_id']][] = $row['permission_name'];
         }

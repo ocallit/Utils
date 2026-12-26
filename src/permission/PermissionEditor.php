@@ -117,7 +117,7 @@ class PermissionEditor {
     /**
      * The permission_user rows of every user (or of one user) for the main page, with what each means. Filters as rows().
      * Sorted as the table shows them: section, subsection, label, nick.
-     * @return list<array> user_id, nick, permission_name, section, subsection, label, saved, key, key_label, color, icon, is_none, unknown, last_changed, last_changed_by
+     * @return list<array> user_id, nick, permission_name, section, subsection, label, description, saved, key, key_label, color, icon, is_none, unknown, last_changed, last_changed_by
      */
     public function grants(string|array $section = '', string|array $subsection = '', string|array $permission = '', string $user_id = ''): array {
         if(!Permiso::mayReadPermissions())
@@ -148,6 +148,7 @@ class PermissionEditor {
               'section' => $definition['section'],
               'subsection' => $definition['subsection'],
               'label' => $definition['label'] !== '' ? $definition['label'] : $row['permission_name'],
+              'description' => (string)($definition['description'] ?? ''),
               'saved' => $row['saved'],
               'key' => $key,
               'key_label' => $value['label'] ?? $key,

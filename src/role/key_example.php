@@ -9,7 +9,7 @@
 use Ocallit\Sqler\QueryBuilder;
 
 $error = '';
-$report = [];
+
 $users = [ // user ids of every shape: integer, UUID, Firebase uid. The first, 1, is the administrator that role.sql puts in role 1
   '1' => 'admin',
   '42' => 'ana',
@@ -66,7 +66,7 @@ try {
             $sql->query($insert['query'], $insert['parameters']);
         }
     }
-    $report = Role::check();
+
     foreach($users as $id => $nick) {
         Role::init($sql, $id, './');
         $answers[$nick] = ['roles' => implode(', ', Role::roles_of()) ?: '(none)', 'access' => Permiso::mayEditPermissions() ? 'Edit' : (Permiso::mayReadPermissions() ? 'R/O' : 'Nada'), 'articles' => Role::user_permission('articles'),
@@ -105,9 +105,7 @@ $h = fn(string $s) => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
             </tr>
         <?php endforeach; ?>
     </table>
-    <p>The dialogs act as <strong>admin</strong> (the user of the context): the server decides, a key can only ask for less.</p>
-    <h2>Role::check()</h2>
-    <pre><?= $h(json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)) ?></pre>
+
     <p><a href="index.php">The role pages</a></p>
 <?php endif; ?>
 </body>
