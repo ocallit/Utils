@@ -272,32 +272,40 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     assert.strictEqual(this.doc.querySelectorAll('dialog').length, 0, 'the error does not reopen a dialog');
   });
 
-  QUnit.test('a failed fallback reload after insert is logged', async function (assert) {
+  QUnit.test('an accepted insert without an id is reported as a server error', async function (assert) {
     const mockFetch = this.win.fetch;
-    let listCalls = 0;
+    const requests = [];
+    let bare = false;
     this.win.fetch = async (...args) => {
       const action = new URL(args[0], this.win.location.href).searchParams.get('action');
-      const response = await mockFetch(...args);
-      if (action === 'list' && ++listCalls === 2) return new this.win.Response('', { status: 500 });
-      if (action === 'insert') {
-        const reply = await response.json();
-        delete reply.id;
-        return new this.win.Response(JSON.stringify(reply), { status: 200 });
-      }
-      return response;
+      requests.push(action);
+      const reply = await (await mockFetch(...args)).json();
+      delete reply.id;
+      return new this.win.Response(JSON.stringify(action === 'insert' && bare ? true : reply), { status: 200 });
     };
-    let resolveLog;
-    const logged = new Promise(resolve => { resolveLog = resolve; });
-    this.win.console.error = (...args) => resolveLog(args);
+    const errors = [];
+    this.win.console.error = (...args) => errors.push(args);
+    let changes = 0;
+    this.doc.addEventListener('catalogchange', () => { changes++; });
     const dialog = await openDialog(this);
-    const changed = new Promise(resolve => this.doc.addEventListener('catalogchange', resolve, { once: true }));
-    dialog.elInput.value = 'Fallback test';
-    dialog.elAdd.querySelector('button').click();
-    const error = await logged;
-    assert.strictEqual(error[1].message, 'HTTP 500', 'fallback reload error is logged');
-    assert.ok(dialog.msgDlg.open, 'fallback reload failure is shown');
-    dialog.destroy();
-    await changed;
+    for (const name of ['No id', 'Bare true']) {
+      bare = name === 'Bare true';
+      const failed = new Promise(resolve => this.doc.addEventListener('catalogerror', resolve, { once: true }));
+      dialog.elInput.value = name;
+      dialog.elAdd.querySelector('button').click();
+      const event = await failed;
+      assert.ok(event.detail.message.includes('did not return its id'), `${name}: the page is told why`);
+      await new Promise(resolve => this.win.setTimeout(resolve, 0));
+      assert.strictEqual(dialog.msgTitle.textContent, 'Server error', `${name}: the user sees a server error`);
+      assert.notOk(rowNamed(dialog, name), `${name}: no row is invented`);
+      dialog.msgOk.click();
+      await new Promise(resolve => this.win.setTimeout(resolve, 0));
+    }
+    assert.strictEqual(errors.length, 2, 'each one is logged');
+    assert.strictEqual(changes, 0, 'no success event is emitted');
+    assert.deepEqual(requests, ['list', 'insert', 'insert'], 'the list is not reloaded');
+    await dialog.refresh();
+    assert.ok(rowNamed(dialog, 'No id'), 'Refresh shows the item the server created');
   });
 
   QUnit.test('Escape does not close during a rename write, while the Close button does', async function (assert) {
@@ -434,21 +442,6 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     await editor.refresh();
     assert.strictEqual(editor.elFilter.value, 'no', 'editor stays on Not active');
     assert.deepEqual(names(editor), ['docs'], 'the filter is still applied');
-  });
-
-  QUnit.test('an insert reply without id reloads and shows the new row even when filtered out', async function (assert) {
-    const mockFetch = this.win.fetch;
-    this.win.fetch = async (...args) => {
-      const reply = await (await mockFetch(...args)).json();
-      delete reply.id;
-      return new this.win.Response(JSON.stringify(reply), { status: 200 });
-    };
-    const dialog = await openDialog(this);
-    change(this.win, dialog.elFilter, 'no');
-    dialog.elInput.value = 'No id';
-    await write(dialog, () => dialog.elAdd.querySelector('button').click());
-    assert.ok(rowNamed(dialog, 'No id'), 'new row is visible');
-    assert.strictEqual(dialog.elFilter.value, '', 'filter is back on All');
   });
 
   QUnit.test('shows the name returned by the server after insert and rename', async function (assert) {

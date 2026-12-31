@@ -26,7 +26,7 @@ This is an **action-based POST API** (not REST). Every catalog has one base URL 
 
 ## 2. Action: `list`
 
-Called when the dialog opens, when the user clicks the **Refresh (`↻`)** button, and once as a fallback if an `insert` response omits `id`.
+Called when the dialog opens and when the user clicks the **Refresh (`↻`)** button.
 
 ### Request
 
@@ -183,7 +183,7 @@ All four write actions (`insert`, `update`, `delete`, `reorder`) return either a
 }
 ```
 
-*(A bare JSON `true` is also accepted as `{ "result": true }`.)*
+*(A bare JSON `true` is also accepted as `{ "result": true }`, except on `insert`, which must return the new `id`.)*
 
 ### Refused (Business Rule / Permission / Concurrency)
 
@@ -239,7 +239,7 @@ Creates a new item. The client never sends defaults like `active`, `css`, or `si
 {
   "result": true,
   "id": 12,                                // REQUIRED (number | string): new primary key.
-                                           // If omitted or null, the widget performs one fallback `list` reload.
+                                           // If missing, null or empty, the widget reports a server error and adds no row.
   "position": 4,                           // OPTIONAL (1-based integer): insert index; clamped to [1, count+1]. Default: last.
   "row": {                                 // OPTIONAL (object): server-assigned default/computed fields to merge
     "active": "Yes",
@@ -384,7 +384,7 @@ Persists a new full display order after drag-and-drop (via handle), `▲`/`▼` 
 | Write accepted (`result: true` or `true`) | Applies local change (`paintRow` / remove), calls `options.onChange(action)`. | `catalogchange` `{ api, action }` |
 | Write refused (`result: false`) | Does not mutate local state (reverts inline control), shows `"Not allowed"` dialog with `message`. | `catalogerror` `{ api, action, message }` |
 | Write transport error (network failure, non-2xx, bad JSON) | Logs via `console.error`, shows `"Connection error"` warning that outcome is unknown and user should refresh before retrying. | `catalogerror` `{ api, action, message }` |
-| `insert` accepted without `id` | Triggers one fallback `list` reload; if reload fails, logs and notifies user to reopen/refresh. | `catalogchange` `{ api, action: "insert" }` |
+| `insert` accepted without `id` | Logs via `console.error`, adds no row, shows `"Server error"` asking the user to refresh before retrying. | `catalogerror` `{ api, action, message }` |
 
 ---
 

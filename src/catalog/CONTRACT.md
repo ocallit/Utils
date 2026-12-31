@@ -59,7 +59,7 @@ The script exposes a single global, `CatalogDialog`. All CSS is scoped to `.cd` 
 
 - `request()` rejects on a network error, a list timeout, a non-2xx HTTP response (`Error: HTTP <status>`), or invalid JSON (`SyntaxError`). `load()` also throws `Error: unexpected reply` when required metadata or the list array is missing.
 - `open()` catches list and rendering failures, logs the original error with `console.error()`, and shows a message if the dialog is still open. A late failure after close is logged without reopening the dialog.
-- `execute()` catches write request and response errors, logs the original error with `console.error()`, emits `catalogerror`, and shows a message if the dialog is still open. If an accepted insert has no `id`, the fallback reload catches and logs its own failures.
+- `execute()` catches write request and response errors, logs the original error with `console.error()`, emits `catalogerror`, and shows a message if the dialog is still open. An accepted insert without an `id` is a server error: it is logged and handled the same way.
 - A server refusal (`result: false`) is a normal response, not a thrown exception: it emits `catalogerror` and shows the server message while open, but is not logged as a caught exception.
 - Errors outside these handlers, such as a failure to open the native dialog, an exception while applying a successful write, or an exception in the page's `onChange` callback, are not caught by the widget and may appear as unhandled errors. Code calling `open()` directly can handle a rejected promise with `.catch(...)`; the page is responsible for handling errors in its own callback.
 
@@ -70,7 +70,7 @@ The script exposes a single global, `CatalogDialog`. All CSS is scoped to `.cd` 
 { "result": false, "message": "why not" }            // nothing done; message is shown to the user
 ```
 
-A bare `true` is also accepted as success. A refusal without `message` shows *"The server refused this action."*
+A bare `true` is also accepted as success, except on `insert`, which must return the new `id`. A refusal without `message` shows *"The server refused this action."*
 After a refusal the dialog is **not** modified; the user reopens it to resync.
 
 ---
@@ -167,7 +167,7 @@ All bodies are JSON. `[idField]` and `[nameField]` stand for the names given in 
   "position": 4,                                         // optional, 1-based; default = last
   "row": { "active": "Yes", "since": "2026-12-16T10:00:00Z", "used": 0 } }   // optional, server-controlled values
 ```
-- `id` is **required**. Without it the dialog does one fallback reload.
+- `id` is **required**. Without it the dialog adds no row, shows *"Server error"* asking the user to refresh, and emits `catalogerror`.
 - New items are created **active** by the server; the client never sends `active` on insert. Return the defaults in `row`.
 
 ### `update` – only what changed

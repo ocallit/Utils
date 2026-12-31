@@ -46,9 +46,9 @@
    *            any reply may add  row: { key: value, ... }  = server-controlled values to merge into that row
    *            (e.g. the `since` date, the default `active`)
    *            { result: false, message: 'why' }     -> nothing done, message shown to the user
-   *            (a bare `true` is also accepted as success)
+   *            (a bare `true` is also accepted as success, except on insert)
    *   After an accepted write NO list is sent back: the widget changes only that row.
-   *   insert  : the reply MUST carry the new `id`; the row is added LAST, or at `position` (1-based) if given.
+   *   insert  : the reply MUST carry the new `id` (without it the widget reports a server error); the row is added LAST, or at `position` (1-based) if given.
    *   update/delete/reorder: `{result:true}` is enough; the widget applies the change it just sent.
    *   The server checks the USER's permission on every write. `mode` is only the page's UI intent.
    * ===================================================================== */
@@ -139,9 +139,13 @@
 
     /* ================= pure deciders (no I/O) ================= */
 
-    /** Server reply -> { code, reason } */
-    static decideReply(reply) {
-      if (reply === true || (reply && reply.result === true)) return { code: 'OK', reason: '' };
+    /** Server reply -> { code, reason }. An accepted insert must carry the new id. */
+    static decideReply(reply, action) {
+      const hasId = Boolean(reply) && reply.id !== undefined && reply.id !== null && reply.id !== '';
+      if (reply === true || (reply && reply.result === true)) {
+        return action !== 'insert' || hasId ? { code: 'OK', reason: '' }
+            : { code: 'NO_ID', reason: 'The server accepted the new item but did not return its id. Refresh the list before retrying.' };
+      }
       const reason = (reply && typeof reply.message === 'string' && reply.message) || 'The server refused this action.';
       return { code: 'DENIED', reason };
     }
@@ -564,9 +568,10 @@
       let problem = null;                                                // { title, text } to show once idle
       try {
         const res = await this.request(action, body);
-        const verdict = CatalogDialog.decideReply(res);
+        const verdict = CatalogDialog.decideReply(res, action);
         if (verdict.code === 'OK') reply = res === true ? {} : res;
-        else problem = { title: 'Not allowed', text: verdict.reason };
+        else problem = { title: verdict.code === 'NO_ID' ? 'Server error' : 'Not allowed', text: verdict.reason };
+        if (verdict.code === 'NO_ID') console.error('CatalogDialog: the insert reply has no id', res);
       } catch (err) {
         console.error(`CatalogDialog: ${action} request failed`, err);
         problem = { title: 'Connection error', text: `The write result is unknown (${err.message}). Refresh the list before retrying.` };
@@ -614,16 +619,7 @@
       const name = this.elInput.value.trim();
       const verdict = this.decideName(name);
       if (verdict.code !== 'OK') { await this.notify(verdict.reason, 'Cannot add'); return this.elInput.focus(); }
-      const done = await this.execute('insert', this.payload('insert', { name }), async reply => {
-        if (reply.id === undefined || reply.id === null) {              // no id => cannot paint a usable row: one fallback reload
-          try { await this.load(); if (this.active) this.clearFilters(); }   // show everything: the new row could be hidden
-          catch (err) {
-            console.error('CatalogDialog: failed to refresh the list after insert', err);
-            const message = err.name === 'TimeoutError' ? 'request timed out' : err.message;
-            if (this.active) await this.notify(`Done, but the list could not be refreshed (${message}). Please reopen this dialog.`, 'Connection error');
-          }
-          return;
-        }
+      const done = await this.execute('insert', this.payload('insert', { name }), reply => {
         const item = { id: reply.id, name, f: {} };
         this.mergeRow(item, reply);                                      // server defaults: active, since...
         const at = Number.isInteger(reply.position) ? Math.min(Math.max(reply.position - 1, 0), this.items.length) : this.items.length;
