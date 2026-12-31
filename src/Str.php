@@ -121,7 +121,7 @@ class Str {
         return array_slice($top, 0, $amount, true);
     }
   
-  }
+
     
     
 }

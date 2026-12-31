@@ -4,7 +4,7 @@
  *   MariaDB < 10.10:  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
  *   MariaDB >= 10.10: CHARACTER SET utf8mb4 COLLATE utf8mb4_uca1400_ai_ci
  *   MySQL before 8.0.13 does not support DEFAULT (CURRENT_DATE)
- *
+ *   utf8mb4 or whatever utf8 charset and utf8mb4_0900_ai_ci, utf8mb4_unicode_ci or the correct one!
  * Text comparisons must be accent- and case-insensitive. External identifiers
  * (for example, a Firebase auth ID) may require an explicit column collation
  * matching the referenced identifier and its foreign key.
