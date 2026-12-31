@@ -205,9 +205,12 @@
           (!q || CatalogDialog.fold(it.name).includes(q)) && (!f || !want || CatalogDialog.boolValue(it.f[f.key]) === (want === 'yes')));
     }
 
-    /** Server-controlled values from a reply (since, defaults...) are merged into the row. */
+    /** Server-controlled values from a reply (since, defaults, the name as stored...) are merged into the row. */
     mergeRow(item, reply) {
-      if (reply && reply.row && typeof reply.row === 'object') Object.assign(item.f, reply.row);
+      if (!reply || !reply.row || typeof reply.row !== 'object') return;
+      const { [this.meta.idField]: id, [this.meta.nameField]: name, ...f } = reply.row;   // same split as load(); the id never changes
+      if (typeof name === 'string' && name !== '') item.name = name;
+      Object.assign(item.f, f);
     }
 
     /** Payload builders = the only place that knows the wire field names. */
@@ -544,7 +547,8 @@
         return { id, name: String(name), f };
       });
       this.canWrite = reply.permission === 'R/W';                       // anything else => read only
-      this.boolFilter = this.filterFieldOf() && !this.canWrite ? 'yes' : '';   // viewers see active items first, editors see all
+      if (!this.filterFieldOf()) this.boolFilter = '';
+      else if (!this.loaded) this.boolFilter = this.canWrite ? '' : 'yes';   // first load: viewers see active items first, editors see all; later loads keep the user's choice
       this.applyMeta();
       this.loaded = true;
       this.syncLocks();
@@ -612,7 +616,7 @@
       if (verdict.code !== 'OK') { await this.notify(verdict.reason, 'Cannot add'); return this.elInput.focus(); }
       const done = await this.execute('insert', this.payload('insert', { name }), async reply => {
         if (reply.id === undefined || reply.id === null) {              // no id => cannot paint a usable row: one fallback reload
-          try { await this.load(); if (this.active) this.render(); }
+          try { await this.load(); if (this.active) this.clearFilters(); }   // show everything: the new row could be hidden
           catch (err) {
             console.error('CatalogDialog: failed to refresh the list after insert', err);
             const message = err.name === 'TimeoutError' ? 'request timed out' : err.message;
@@ -782,9 +786,10 @@
       for (const r of rows) r.tabIndex = r === active && r.dataset.id !== this.editingId ? 0 : -1;
     }
 
-    /** Status-bar fields: all read-only meta.fields, plus `since` by default whenever rows carry it. */
+    /** Status-bar fields: all read-only meta.fields, plus `since` by default whenever rows carry it.
+     *  Viewers have no dropdowns in the row, so their selects go here too (not `css`: the name already shows it). */
     detailFields() {
-      const info = this.fields.filter(f => !f.inRow);
+      const info = this.fields.filter(f => !f.inRow || (!this.canWrite && f.type === 'select' && f.key !== 'css'));
       if (!this.fields.some(f => f.key === 'since') && this.items.some(it => it.f.since !== undefined && it.f.since !== null && it.f.since !== '')) {
         info.unshift({ key: 'since', type: 'date', label: 'Since', inRow: false });
       }
@@ -902,7 +907,7 @@
         if (classes.length) nameEl.classList.add(...classes);
       }
       row.append(nameEl);
-      const controls = this.fields.filter(f => f.inRow).map(f => this.renderControl(item, f, canWrite));
+      const controls = this.fields.filter(f => f.inRow).map(f => canWrite ? this.renderControl(item, f) : this.renderLabel(item, f)).filter(Boolean);
       if (controls.length) row.append(el('span', { className: 'cd-fields' }, ...controls));
       if (canWrite) {
         const moves = this.canReorder ? [btn('up', '▲', 'Move up', '', { tabIndex: -1 }), btn('down', '▼', 'Move down', '', { tabIndex: -1 })] : [];
@@ -912,9 +917,17 @@
       return row;
     }
 
-    /** Checkbox or dropdown for an editable field. Disabled (view only) when the user cannot write. */
-    renderControl(item, f, canWrite) {
-      const common = { disabled: !canWrite, title: f.label, 'aria-label': `${f.label}: ${item.name}`, dataset: { field: f.key } };
+    /** View only: a bool is a label, shown only when it says something (`active`: only when inactive). Selects show nothing in the row. */
+    renderLabel(item, f) {
+      if (f.type !== 'bool') return null;
+      const isOn = CatalogDialog.boolValue(item.f[f.key]);
+      const text = f.key === 'active' ? (isOn ? '' : 'Inactive') : (isOn ? f.label : '');
+      return text ? el('span', { className: 'cd-badge', textContent: text }) : null;
+    }
+
+    /** Checkbox or dropdown for an editable field (editors only). */
+    renderControl(item, f) {
+      const common = { title: f.label, 'aria-label': `${f.label}: ${item.name}`, dataset: { field: f.key } };
       const value = item.f[f.key];
       if (f.type === 'bool') return el('input', { ...common, type: 'checkbox', className: 'cd-check', checked: CatalogDialog.boolValue(value) });
       const known = f.options.some(o => String(o.value) === String(value));
@@ -968,6 +981,7 @@
   document.addEventListener('click', e => {
     const btn = e.target.closest('[data-catalog]');
     if (!btn) return;
+    e.preventDefault();                                                  // inside a host <form> a button without type would submit it
     const reorder = !['false', 'no', 'off', '0'].includes(String(btn.dataset.reorder).toLowerCase());   // absent => on
     const dialog = new CatalogDialog({ api: btn.dataset.catalog, mode: btn.dataset.mode, reorder });
     dialog.open();

@@ -148,8 +148,8 @@ Rules:
 - Dates: ISO 8601 from the server, shown in the user's locale. A plain `YYYY-MM-DD` is treated as a calendar date (no timezone shift). Numbers display with commas for thousands and a period for decimals, regardless of locale. Integer representations have no decimal point; decimal strings retain their digits and trailing zeros; values in scientific notation (e.g., `1e-7`, `6.02e23`) are displayed as-is as strings. Numeric values remain numbers and numeric strings remain strings in the row data. Send exact or large values as strings, since JSON numbers may lose precision in JavaScript before display. Missing/empty values are skipped.
 - Every field value is also set on the row as a lowercase `data-<key>` attribute (e.g. `li[data-active="No"]`, `li[data-css="red"]`, `li[data-created_by="Alice"]`) so you can style rows by value. Inactive rows are already muted/italic.
 - If a catalog defines a `css` field, its value (one or more space-separated CSS class names, excluding `cd`/`cd-*`) is applied directly to the item's `<span class="cd-name">` in both R/O and R/W modes so each item renders in its own class inside the dialog; the host page's CSS is responsible for styling those classes (e.g., `background-color`, `color`, padding).
-- View-only dialog: editable fields are shown as **disabled** controls.
-- With a `filter:true` field: editors start on **All**, viewers (R/O) start on the first state (**Active**).
+- View-only dialog: no controls in the rows. `active` shows an **Inactive** label only on inactive rows; any other editable `bool` shows its `label` only when on. An editable `select` moves to the status bar, except `css`, which the name already shows.
+- With a `filter:true` field: editors start on **All**, viewers (R/O) start on the first state (**Active**). Refresh keeps the user's choice.
 - A select value that is not among its `options` shows a disabled "—".
 
 ---
@@ -193,7 +193,7 @@ The user confirms in a dialog first. Typical refusal: `"“bug” is used by 7 r
 - Not available (not sent) when `data-reorder="off"`, when the dialog is read-only, or while a search/filter is active.
 
 ### `row` merge
-Any successful reply may carry `row: { key: value, … }`; those values are merged into the row (that is how `since` and defaults arrive without a reload).
+Any successful reply may carry `row: { key: value, … }`; those values are merged into the row (that is how `since` and defaults arrive without a reload). If `row` includes `[nameField]`, the dialog shows that name, so the server can return it as stored (trimmed, normalized…).
 
 ---
 

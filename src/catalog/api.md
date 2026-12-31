@@ -129,13 +129,13 @@ Called when the dialog opens, when the user clicks the **Refresh (`↻`)** butto
 | Rule | Details |
 |---|---|
 | **Key syntax** | Must match `^[a-z_][a-z0-9_]*$` (lowercase `snake_case`). Invalid keys, unknown `type` values, or `select` fields without an `options` array are ignored. |
-| **Row controls (`inRow`)** | Only `bool` and `select` with `"editable": true` render inline inside each row (interactive in `R/W`, disabled in `R/O`). |
+| **Row controls (`inRow`)** | Only `bool` and `select` with `"editable": true` render inline inside each row in `R/W`. In `R/O` there are no controls: `active` shows an `Inactive` label only when inactive, other bools show their `label` only when on, and selects move to the status bar (except `css`, already visible on the name). |
 | **Status bar (details)** | Every other valid field (`text`, `date`, `datetime`, `number`, and non-editable `bool`/`select`) renders in the bottom `<p class="cd-details">` status bar when a row is selected (`<name> · <label>: <value> · ...`). Empty/`null`/`undefined` values are skipped. |
 | **Default `since` field** | If rows contain a non-empty `since` property and `meta.fields` does not declare `since`, the widget automatically displays it in the status bar as `Since: <locale date>` (`type: "date"`). Declare `{ "key": "since", "type": "date" \| "datetime", "label": "..." }` in `meta.fields` to customize its label or type. |
 | **Row `data-<key>` hooks** | Every non-null declared field value is set on `<li class="cd-row">` as a lowercase `data-<key>` attribute (e.g., `data-active="No"`, `data-css="red"`, `data-created_by="Alice"`). |
 | **Special key: `css`** | When `meta.fields` declares `key: "css"`, its value (one or more space-separated CSS class names, skipping `cd`/`cd-*`) is applied directly onto `<span class="cd-name">` in both `R/O` and `R/W` modes. Styling those classes is the responsibility of the host page's CSS. |
 | **Special key: `active`** | Rows with `data-active="No"` or `data-active="false"` are automatically rendered italic and muted (`opacity: .65`). |
-| **Toolbar filter** | The first `bool` field with `"filter": true` adds an `All` / `<label>` / `Not <label>` dropdown next to Search. Editors (`R/W`) start on `All`; viewers (`R/O`) start on `<label>` (`"yes"`). |
+| **Toolbar filter** | The first `bool` field with `"filter": true` adds an `All` / `<label>` / `Not <label>` dropdown next to Search. Editors (`R/W`) start on `All`; viewers (`R/O`) start on `<label>` (`"yes"`). Refresh keeps the user's choice. |
 | **Reserved names** | `meta.reservedNames` may be omitted, `null`, or `[]`. Non-empty strings are folded (accent- and case-insensitive) so adding or renaming to a reserved name shows `“<name>” is a reserved name.` without sending a request. The server remains authoritative. |
 
 ### Value Formatting Rules (Status Bar & Controls)
@@ -213,7 +213,7 @@ Any accepted `insert` or `update` response may include a `"row"` object:
 }
 ```
 
-All properties inside `row` are merged into the item's fields (`Object.assign(item.f, reply.row)`) and repainted immediately without reloading the full list.
+All properties inside `row` are merged into the item and repainted immediately without reloading the full list. If `row` includes `[meta.nameField]` (non-empty string), it replaces the displayed name, so the server can return the name as stored. `[meta.idField]` is ignored.
 
 ---
 
