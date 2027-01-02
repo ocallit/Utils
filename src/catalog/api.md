@@ -86,6 +86,17 @@ Called when the dialog opens and when the user clicks the **Refresh (`↻`)** bu
         ]
       },
       {
+        "key": "icon",                // Special key: the icon shown before the name, chosen in an icon picker
+        "type": "select",
+        "label": "Icon",
+        "editable": true,
+        // Only in this field "icon" may be HTML. "No icon" is always offered and needs no option.
+        "options": [
+          { "value": "fire", "label": "Fire", "icon": "<i class=\"fa-solid fa-fire\"></i>" },
+          { "value": "star", "label": "Star", "icon": "<i class=\"fa-solid fa-star\"></i>" }
+        ]
+      },
+      {
         "key": "since",               // Read-only (no editable:true) => shown in bottom status bar
         "type": "date",
         "label": "Registered"         // If omitted from meta.fields, rows containing `since` still display as "Since: <date>" by default
@@ -135,6 +146,8 @@ Called when the dialog opens and when the user clicks the **Refresh (`↻`)** bu
 | **Row `data-<key>` hooks** | Every non-null declared field value is set on `<li class="cd-row">` as a lowercase `data-<key>` attribute (e.g., `data-active="No"`, `data-css="red"`, `data-created_by="Alice"`). |
 | **Name wrapper** | The icon (if any) and the name are wrapped in one `<span class="cd-entry" data-cd-entry="7">` whose value is the entry's id; target it from code with `[data-cd-entry]` or `[data-cd-entry="7"]`. |
 | **Special key: `css`** | When `meta.fields` declares `key: "css"`, its value (one or more space-separated CSS class names, skipping `cd`/`cd-*`) is applied directly onto `<span class="cd-name">` in both `R/O` and `R/W` modes. Styling those classes is the responsibility of the host page's CSS. |
+| **Special key: `icon`** | When `meta.fields` declares `key: "icon"` it is the **only** source of the icon before the name (icons of other selects then show only in their dropdowns), and it never appears in the status bar. `type: "select"`: the row's value picks the option and the option's `icon` is shown; with `"editable": true` editors get a button that opens a grid with the options plus **No icon**, which sends `"icon": ""`. `type: "text"`: the value itself is shown as plain text (e.g. an emoji), read-only. Empty, `null` or unknown values show no icon. Several rows may have the same icon. |
+| **Icon HTML** | The `icon` of this field's options may be text, emoji or HTML. Kept tags: `i`, `span`, `img`, `svg` and its shapes, `use`. Kept attributes: `class`, `src`/`href` (http/https only), sizes, SVG drawing attributes and the inline `color`. Everything else (scripts, `on*` handlers, other tags or styles) is removed. The host page loads the icon font's CSS. |
 | **Special key: `active`** | Rows whose `active` is off (`"No"`, `false` or missing) get the class `cd-inactive` on `<li class="cd-row">` and are automatically rendered italic and muted (`opacity: .65`). |
 | **Toolbar filter** | The first `bool` field with `"filter": true` adds an `All` / `<label>` / `Not <label>` dropdown next to Search. Editors (`R/W`) start on `All`; viewers (`R/O`) start on `<label>` (`"yes"`). Refresh keeps the user's choice. |
 | **Reserved names** | `meta.reservedNames` may be omitted, `null`, or `[]`. Non-empty strings are folded (accent- and case-insensitive) so adding or renaming to a reserved name shows `“<name>” is a reserved name.` without sending a request. The server remains authoritative. |
@@ -279,6 +292,9 @@ Updates a single property of one row (rename, boolean checkbox toggle, or select
 
 // Change a select field:
 { "catalog_id": 7, "css": "blue" }
+
+// Choose an icon ("" = no icon; always accept "" and never require icons to be unique):
+{ "catalog_id": 7, "icon": "fire" }
 ```
 
 ### Response (Accepted)
@@ -395,4 +411,4 @@ Persists a new full display order after drag-and-drop (via handle), `▲`/`▼` 
 2. **Validate all inputs** server-side: non-empty name, `maxLength`, accent/case-insensitive uniqueness, reserved words, allowed `select` option values, allowed `bool` values, foreign-key usage checks before `delete`, and full ID-set equality on `reorder`.
 3. **Hard-code table and column names** per endpoint; ignore unknown request keys; use prepared statements.
 4. **Enforce CSRF protection** for cookie-authenticated POST endpoints (`SameSite` cookies + `Origin`/`Referer` check or CSRF token).
-5. **Return plain data only** (no HTML escaping needed—the widget renders all text via `textContent`).
+5. **Return plain data only** (no HTML escaping needed—the widget renders all text via `textContent`). The only HTML accepted is the `icon` of the `icon` field's options; take it from server code, never from user input.

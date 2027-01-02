@@ -63,6 +63,9 @@ dialog.cd[open] { display: flex; flex-direction: column; }
   border: 1px solid var(--cd-line); border-radius: 6px; padding: .15rem .3rem; max-width: 9rem;
 }
 :where(dialog.cd) .cd-filter { padding: .35rem .4rem; }
+:where(dialog.cd) button.cd-iconbtn { display: inline-flex; align-items: center; gap: .25rem; padding: .15rem .4rem; }
+:where(dialog.cd) .cd-iconbtn-icon { min-width: 1.2rem; text-align: center; }
+:where(dialog.cd .cd-fieldicon, dialog.cd .cd-iconbtn-icon, dialog.cd-pick .cd-pick-icon) :where(img, svg) { height: 1.1em; width: auto; max-width: 2em; vertical-align: -.125em; }
 :where(dialog.cd) .cd-empty { color: var(--cd-muted); padding: .5rem; }
 :where(dialog.cd) .cd-filtered .cd-handle { opacity: .3; }
 :where(dialog.cd) .cd-status { margin: .6rem 1rem; color: var(--cd-muted); font-size: .85rem; }
@@ -114,6 +117,14 @@ dialog.cd-msg { width: min(24rem, calc(100vw - 2rem)); }
 :where(dialog.cd-msg) h2 { margin: 0 0 .5rem; font-size: 1.05rem; }
 :where(dialog.cd-msg) p { margin: 0 0 1rem; white-space: pre-line; overflow-wrap: anywhere; }
 :where(dialog.cd-msg) menu { display: flex; justify-content: flex-end; gap: .5rem; margin: 0; padding: 0; }
+
+/* ---------- icon picker (also a dialog.cd-msg; JS places it next to its button) ---------- */
+dialog.cd-pick { margin: 0; right: auto; bottom: auto; width: min(20rem, calc(100vw - 1rem)); }
+:where(dialog.cd-pick) .cd-pick-body { padding: .8rem; }
+:where(dialog.cd-pick) h2 { font-size: .95rem; overflow-wrap: anywhere; }
+:where(dialog.cd-pick) .cd-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.6rem, 1fr)); gap: .3rem; max-height: min(16rem, 50vh); overflow-y: auto; padding: 3px; margin-bottom: .7rem; }
+:where(dialog.cd-pick) button.cd-pick-icon { padding: .35rem .2rem; font-size: 1.15rem; min-width: 0; overflow-wrap: anywhere; }
+:where(dialog.cd-pick) button[aria-pressed="true"] { border-color: var(--cd-accent); background: var(--cd-sel); }
 
 /* Fingers: laptops with touchscreens and tablets. Big targets, 16px inputs (no iOS zoom). Drag is mouse-only; ▲▼ are the touch path. */
 @media (pointer: coarse) {

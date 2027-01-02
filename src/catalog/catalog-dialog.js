@@ -29,6 +29,8 @@
    *     { key:'active', type:'bool',   label:'Active', editable:true, filter:true },   // checkbox in the row (+ Active/Not active filter)
    *     { key:'css',    type:'select', label:'Style',  editable:true,                  // dropdown in the row
    *       options:[ { value:'red', label:'Red', icon:'🔴' }, ... ] },                  // option.icon is shown before the name
+   *     { key:'icon',   type:'select', label:'Icon',   editable:true,                  // special key: the icon before the name, chosen in a picker
+   *       options:[ { value:'fire', label:'Fire', icon:'<i class="fa-solid fa-fire"></i>' }, ... ] },   // here (only) option.icon may be HTML
    *     { key:'since',  type:'date',   label:'Registered' },                           // read-only => status bar when the row is hovered or selected
    *     { key:'used',   type:'number', label:'Used by' } ]                             // types: bool select text date datetime number
    *   Field keys become lowercase HTML data-<key> attributes, so use lowercase snake_case (a-z, 0-9, _).
@@ -53,7 +55,7 @@
    *   The server checks the USER's permission on every write. `mode` is only the page's UI intent.
    * ===================================================================== */
 
-  /* ---------- tiny DOM helper (text only, never innerHTML => no XSS from data) ---------- */
+  /* ---------- tiny DOM helper (text only, never innerHTML => no XSS from data; the one HTML input is iconNodes()) ---------- */
   function el(tag, props = {}, ...kids) {
     const node = document.createElement(tag);
     for (const [key, value] of Object.entries(props)) {
@@ -66,6 +68,29 @@
   }
 
   const META_DEFAULTS = { idField: '', nameField: '', listKey: '', itemLabel: 'item', itemLabelPlural: '', title: 'Catalog', maxLength: 32, fields: [], reservedNames: [] };
+  const ICON_TAGS = ['i', 'span', 'img', 'svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon', 'use'];
+  const ICON_ATTRS = ['class', 'src', 'href', 'alt', 'width', 'height', 'viewbox', 'd', 'fill', 'fill-rule', 'clip-rule', 'stroke', 'stroke-width', 'stroke-linecap',
+    'stroke-linejoin', 'opacity', 'transform', 'points', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry'];
+
+  function isHttpUrl(url) {
+    try { return /^https?:$/.test(new URL(url, location.href).protocol); } catch { return false; }
+  }
+
+  /** Icon HTML sent by the server -> safe nodes. Parsed in an inert document; anything not on the lists above (scripts, on* handlers...) is dropped. */
+  function iconNodes(html) {
+    const { body } = new DOMParser().parseFromString(String(html ?? ''), 'text/html');
+    for (const node of body.querySelectorAll('*')) {
+      if (!ICON_TAGS.includes(node.localName)) { node.remove(); continue; }
+      const color = node.style ? node.style.color : '';                  // the only inline style kept
+      for (const { name, value } of [...node.attributes]) {
+        const isUnsafeUrl = (name === 'href' || name === 'src') && !isHttpUrl(value);
+        if (!ICON_ATTRS.includes(name.toLowerCase()) || isUnsafeUrl) node.removeAttribute(name);
+      }
+      if (color) node.style.color = color;
+    }
+    return [...body.childNodes].map(node => document.importNode(node, true));
+  }
+
   const FIELD_TYPES = ['bool', 'select', 'text', 'date', 'datetime', 'number'];
 
   class CatalogDialog {
@@ -115,6 +140,7 @@
       this.destroyed = false;
       this.started = false;
       this.resolveMessage = null;
+      this.resolvePick = null;
       this.meta = { ...META_DEFAULTS };                                  // replaced by the server's meta on every load
       this.uid = `cd-${++CatalogDialog.count}`;
       this.items = [];            // [{ id, name }] exactly as last received from the server
@@ -203,6 +229,24 @@
       return this.fields.some(f => f.key === 'active' && f.type === 'bool') && !CatalogDialog.boolValue(item.f.active);
     }
 
+    /** The special field `icon` (select = picker, text = shown as is) or null. When declared it is the only source of the icon. */
+    iconField() { return this.fields.find(f => f.key === 'icon' && (f.type === 'select' || f.type === 'text')) || null; }
+
+    static optionOf(f, value) { return f.options.find(o => String(o.value) === String(value ?? '')) || null; }
+
+    /** What goes before the name: an array of nodes/strings, empty = no icon. */
+    rowIcon(item) {
+      const f = this.iconField();
+      if (!f) {
+        const icons = this.fields.filter(x => x.type === 'select' && x.inRow)
+            .map(x => (x.options.find(o => String(o.value) === String(item.f[x.key])) || {}).icon).filter(Boolean);
+        return icons.length ? [icons.join(' ')] : [];
+      }
+      if (f.type === 'text') return item.f.icon ? [String(item.f.icon)] : [];
+      const option = CatalogDialog.optionOf(f, item.f.icon);
+      return option && option.icon ? iconNodes(option.icon) : [];
+    }
+
     isFiltered() { return this.filter.trim() !== '' || this.boolFilter !== ''; }
 
     /** Items matching the search text and the yes/no filter (all items when neither is set). */
@@ -271,7 +315,15 @@
           el('form', { method: 'dialog' }, this.msgTitle, this.msgText, el('menu', {}, this.msgCancel, this.msgOk))
       );
 
-      document.body.append(this.dlg, this.msgDlg);
+      // icon picker (third dialog): a native <select> cannot show HTML icons
+      this.pickTitle = el('h2', { id: `${uid}-pt` });
+      this.pickGrid  = el('div', { className: 'cd-pick-grid' });
+      this.pickNone  = el('button', { type: 'button', textContent: 'No icon', dataset: { pick: '' } });
+      this.pickDlg = el('dialog', { className: 'cd-msg cd-pick', 'aria-labelledby': `${uid}-pt` },
+          el('div', { className: 'cd-pick-body' }, this.pickTitle, this.pickGrid,
+              el('menu', {}, this.pickNone, el('button', { type: 'button', textContent: 'Cancel', dataset: { act: 'cancel' } }))));
+
+      document.body.append(this.dlg, this.msgDlg, this.pickDlg);
       this.on(this.dlg, 'close', () => this.destroy(), { once: true });
       this.applyMeta();
       this.bind();
@@ -364,6 +416,21 @@
           const next = rows[rows.indexOf(row) + (e.key === 'ArrowUp' ? -1 : 1)];
           if (next) { e.preventDefault(); next.focus(); }
         }
+      });
+
+      this.on(this.pickDlg, 'click', e => {
+        const btn = e.target.closest('[data-pick]');
+        if (btn) { this.resolvePick?.(btn.dataset.pick); this.pickDlg.close(); }
+        else if (e.target === this.pickDlg || e.target.closest('[data-act="cancel"]')) this.pickDlg.close();   // outside = cancel
+      });
+      this.on(this.pickDlg, 'keydown', e => {                    // arrows move through the grid
+        const from = e.target.closest('.cd-pick-grid [data-pick]');
+        if (!from || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+        e.preventDefault();
+        const all = [...this.pickGrid.children];
+        const at = all.indexOf(from);
+        const columns = all.filter(b => b.offsetTop === all[0].offsetTop).length;
+        all[at + { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[e.key]]?.focus();
       });
 
       const onEscape = () => {
@@ -468,11 +535,14 @@
       this.destroyed = true;
       if (this.dlg.open) this.dlg.close();
       if (this.msgDlg.open) this.msgDlg.close();
+      if (this.pickDlg.open) this.pickDlg.close();
+      if (this.resolvePick) this.resolvePick(null);
       if (this.resolveMessage) { this.resolveMessage(false); this.resolveMessage = null; }
       this.listeners.abort();
       for (const dlg of this.modalLocks) this.unlockModal(dlg);
       this.dlg.remove();
       this.msgDlg.remove();
+      this.pickDlg.remove();
     }
 
     async open() {
@@ -657,6 +727,11 @@
         this.paintRow(item);
         return this.focusEdit();
       }
+      if (act === 'icon') {
+        const picked = await this.pickIcon(item);
+        if (picked === null || !this.active || picked === String(item.f.icon ?? '')) return;
+        return this.setField(id, 'icon', picked);
+      }
       if (act === 'cancel') { this.setEditing(null); this.paintRow(item); return this.focusRow(id, 'edit'); }
 
       if (act === 'save') {
@@ -711,7 +786,8 @@
       const field = this.fields.find(f => f.key === key);
       if (!item || !field) return;
       const current = item.f[key];
-      const value = field.type === 'bool' ? (current === 'Yes' || current === 'No' ? (raw ? 'Yes' : 'No') : Boolean(raw)) : (field.options.find(o => String(o.value) === raw) || {}).value;
+      let value = field.type === 'bool' ? (current === 'Yes' || current === 'No' ? (raw ? 'Yes' : 'No') : Boolean(raw)) : (field.options.find(o => String(o.value) === raw) || {}).value;
+      if (value === undefined && key === 'icon' && raw === '') value = '';   // "No icon" needs no option
       if (value === undefined) return this.paintRow(item);
       const shownAt = this.visibleItems().indexOf(item);
       const done = await this.execute('update', this.payload('update', { item, changes: { [key]: value } }), reply => {
@@ -764,6 +840,31 @@
         (isConfirm ? this.msgCancel : this.msgOk).focus();               // safe default for destructive confirm
       });
     }
+    /** Ask for an icon. Resolves to the option's value, '' = no icon, null = cancelled. */
+    pickIcon(item) {
+      const f = this.iconField();
+      const opener = this.elList.querySelector(`li[data-id="${CSS.escape(String(item.id))}"] [data-act="icon"]`);
+      const current = String(item.f.icon ?? '');
+      this.pickTitle.textContent = `${f.label}: ${item.name}`;
+      this.pickGrid.replaceChildren(...f.options.filter(o => String(o.value) !== '').map(o => {
+        const text = String(o.label ?? o.value);
+        const nodes = iconNodes(o.icon);
+        return el('button', { type: 'button', className: 'cd-pick-icon', title: text, 'aria-label': text, 'aria-pressed': String(String(o.value) === current), dataset: { pick: String(o.value) } }, ...(nodes.length ? nodes : [text]));
+      }));
+      this.pickNone.setAttribute('aria-pressed', String(current === ''));
+      return new Promise(resolve => {
+        this.resolvePick = value => { this.resolvePick = null; resolve(value); };
+        this.on(this.pickDlg, 'close', () => this.resolvePick?.(null), { once: true });
+        this.showModal(this.pickDlg);
+        if (opener) {                                                    // next to its button, inside the window
+          const r = opener.getBoundingClientRect();
+          const { offsetWidth: w, offsetHeight: h } = this.pickDlg;
+          this.pickDlg.style.left = `${Math.max(Math.min(r.left, window.innerWidth - w - 8), 8)}px`;
+          this.pickDlg.style.top = `${Math.max(r.bottom + 4 + h <= window.innerHeight ? r.bottom + 4 : r.top - h - 4, 8)}px`;
+        }
+        (this.pickDlg.querySelector('[aria-pressed="true"]') || this.pickNone).focus();
+      });
+    }
     notify(message, title = 'Not allowed') { return this.showMessage(title, message, false); }
     confirm(message, title = 'Please confirm') { return this.showMessage(title, message, true); }
 
@@ -805,9 +906,10 @@
     }
 
     /** Status-bar fields: all read-only meta.fields, plus `since` by default whenever rows carry it.
-     *  Viewers have no dropdowns in the row, so their selects go here too (not `css`: the name already shows it). */
+     *  Viewers have no dropdowns in the row, so their selects go here too (not `css` nor `icon`: the row already shows them). */
     detailFields() {
-      const info = this.fields.filter(f => !f.inRow || (!this.canWrite && f.type === 'select' && f.key !== 'css'));
+      const iconField = this.iconField();
+      const info = this.fields.filter(f => f !== iconField && (!f.inRow || (!this.canWrite && f.type === 'select' && f.key !== 'css')));
       if (!this.fields.some(f => f.key === 'since') && this.items.some(it => it.f.since !== undefined && it.f.since !== null && it.f.since !== '')) {
         info.unshift({ key: 'since', type: 'date', label: 'Since', inRow: false });
       }
@@ -915,10 +1017,9 @@
         return row;
       }
 
-      const icons = this.fields.filter(f => f.type === 'select' && f.inRow)
-          .map(f => (f.options.find(o => String(o.value) === String(item.f[f.key])) || {}).icon).filter(Boolean);
+      const icon = this.rowIcon(item);
       const entryEl = el('span', { className: 'cd-entry', dataset: { cdEntry: id } });   // icon + name, e.g. [data-cd-entry="7"]
-      if (icons.length) entryEl.append(el('span', { className: 'cd-fieldicon', 'aria-hidden': 'true', textContent: icons.join(' ') }));
+      if (icon.length) entryEl.append(el('span', { className: 'cd-fieldicon', 'aria-hidden': 'true' }, ...icon));
       const nameEl = el('span', { className: 'cd-name', textContent: item.name });
       const cssField = this.fields.find(f => f.key === 'css');
       if (cssField && item.f.css) {
@@ -951,6 +1052,13 @@
       const common = { title: f.label, 'aria-label': `${f.label}: ${item.name}`, dataset: { field: f.key } };
       const value = item.f[f.key];
       if (f.type === 'bool') return el('input', { ...common, type: 'checkbox', className: 'cd-check', checked: CatalogDialog.boolValue(value) });
+      if (f === this.iconField()) {
+        const option = CatalogDialog.optionOf(f, value);
+        const text = `${f.label}: ${value && option ? option.label ?? option.value : 'none'}`;
+        const icon = this.rowIcon(item);
+        return el('button', { type: 'button', className: 'cd-iconbtn', title: text, 'aria-label': `${text}, ${item.name}`, 'aria-haspopup': 'dialog', dataset: { field: f.key, act: 'icon' } },
+            el('span', { className: 'cd-iconbtn-icon' }, ...(icon.length ? icon : ['—'])), ' ▾');
+      }
       const known = f.options.some(o => String(o.value) === String(value));
       return el('select', { ...common, className: 'cd-select' },
           ...(known ? [] : [el('option', { value: '', textContent: '—', disabled: true, selected: true })]),

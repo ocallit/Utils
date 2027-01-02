@@ -24,6 +24,7 @@ CREATE TABLE catalog (
     active      ENUM('Yes', 'No') NOT NULL DEFAULT 'Yes',
     CONSTRAINT valid_active CHECK (active + 0 > 0),
     css         VARCHAR(128) NOT NULL DEFAULT '',
+    icon        VARCHAR(128) NOT NULL DEFAULT '', -- value of the chosen icon option, '' = no icon; not unique
     since       DATE NOT NULL DEFAULT (CURRENT_DATE),
     sort_order  MEDIUMINT UNSIGNED NOT NULL DEFAULT 9000,
 
