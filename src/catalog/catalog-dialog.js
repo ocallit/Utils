@@ -19,10 +19,11 @@
    *
    * LIST     POST url?action=list      body { mode: 'R/W' | 'R/O' }     (what THIS page wants)
    *   reply  { permission: 'R/W' | 'R/O',     // effective = R/W only if the page asked for R/W AND the user may write
-   *            meta: { idField: 'catalog_id', nameField: 'label', listKey: 'catalog',      // required: the schema, owned by the server
+   *            meta: { idField: 'catalog_id', nameField: 'label',                          // required: the schema, owned by the server
    *                    itemLabel: 'entry', itemLabelPlural: 'entries',                // optional (plural defaults to itemLabel + 's')
-   *                    title: 'Catalog', maxLength: 32 },                           // optional (defaults: 'Catalog', 32)
-   *            [listKey]: [ { [idField]: 7, [nameField]: 'urgent', active: 'Yes', ... }, ... ] }   // display order
+   *                    title: 'Catalog', maxLength: 32,                             // optional (defaults: 'Catalog', 32)
+   *                    sortable: true },                                            // optional (default true); false = always alphabetical, no reordering
+   *            rows: [ { [idField]: 7, [nameField]: 'urgent', active: 'Yes', ... }, ... ] }        // display order (not sortable: the client sorts)
    *
    * OPTIONAL EXTRA FIELDS (all optional; a catalog without them is just id + name)
    *   meta.fields = [
@@ -34,24 +35,25 @@
    *     { key:'since',  type:'date',   label:'Registered' },                           // read-only => status bar when the row is hovered or selected
    *     { key:'used',   type:'number', label:'Used by' } ]                             // types: bool select text date datetime number
    *   Field keys become lowercase HTML data-<key> attributes, so use lowercase snake_case (a-z, 0-9, _).
+   *   A bool is the DB enum 'Yes' / 'No', in both directions; the checkbox is on only for 'Yes'.
+   *   A declared field missing from a row, or a row value not declared here, is ignored (no error).
    *   Each row's values sit next to the id and name, and also become data-<key> attributes on the row for CSS.
    *   update body: { [idField]: 7, <only what changed> }   e.g. { catalog_id: 7, active: 'No' }
-   *          e.g. { permission:'R/W', meta:{...}, catalog: [ {catalog_id:7, label:'urgent'} ] }
+   *          e.g. { permission:'R/W', meta:{...}, rows: [ {catalog_id:7, label:'urgent'} ] }
    *
    * WRITES   POST url?action=...   Content-Type: application/json
-   *   insert   body { [nameField]: 'new name' }
+   *   insert   body { [nameField]: 'new name', position: 6 }     (position only if sortable: 1-based, always last)
    *   update   body { [idField]: 7, [nameField]: 'new name' }
    *   delete   body { [idField]: 7 }
    *   reorder  body { order: [ { [idField]: 7, position: 1 }, { [idField]: 3, position: 2 }, ... ] }
    *            (ALL rows, position is 1-based)
-   *   reply    { result: true }                      -> done  (insert: { result: true, id: 12 [, position: 4] })
-   *            any reply may add  row: { key: value, ... }  = server-controlled values to merge into that row
-   *            (e.g. the `since` date, the default `active`)
+   *   reply    { result: true }                      -> done  (insert: { result: true, id: 12, row: {...} })
+   *            insert and update also send  row: { ... }  = the complete table row as stored (SELECT *), merged into that row
    *            { result: false, message: 'why' }     -> nothing done, message shown to the user
    *            (a bare `true` is also accepted as success, except on insert)
    *   After an accepted write NO list is sent back: the widget changes only that row.
-   *   insert  : the reply MUST carry the new `id` (without it the widget reports a server error); the row is added LAST, or at `position` (1-based) if given.
-   *   update/delete/reorder: `{result:true}` is enough; the widget applies the change it just sent.
+   *   insert  : the reply MUST carry the new `id` (without it the widget reports a server error); the client places the row: last if sortable, else alphabetically.
+   *   delete/reorder: `{result:true}` is enough; the widget applies the change it just sent.
    *   The server checks the USER's permission on every write. `mode` is only the page's UI intent.
    * ===================================================================== */
 
@@ -67,7 +69,8 @@
     return node;
   }
 
-  const META_DEFAULTS = { idField: '', nameField: '', listKey: '', itemLabel: 'item', itemLabelPlural: '', title: 'Catalog', maxLength: 32, fields: [], reservedNames: [] };
+  const META_DEFAULTS = { idField: '', nameField: '', itemLabel: 'item', itemLabelPlural: '', title: 'Catalog', maxLength: 32, sortable: true, fields: [], reservedNames: [] };
+  const NAME_ORDER = new Intl.Collator(undefined, { sensitivity: 'base' });   // alphabetical, ignoring case and accents
   const ICON_TAGS = ['i', 'span', 'img', 'svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon', 'use'];
   const ICON_ATTRS = ['class', 'src', 'href', 'alt', 'width', 'height', 'viewbox', 'd', 'fill', 'fill-rule', 'clip-rule', 'stroke', 'stroke-width', 'stroke-linecap',
     'stroke-linejoin', 'opacity', 'transform', 'points', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry'];
@@ -129,7 +132,7 @@
      * @param {boolean}  [options.reorder]  false hides the drag handle and ▲▼ (default true)
      * @param {number}   [options.timeoutMs] list request timeout (default 15000)
      * @param {function} [options.onChange] called after the server accepted a write
-     * Schema (idField, nameField, listKey, labels) comes from the server in the list reply `meta`.
+     * Schema (idField, nameField, labels) comes from the server in the list reply `meta`.
      */
     constructor(options) {
       this.o = Object.assign({ mode: 'R/O', timeoutMs: 15000 }, options);
@@ -159,8 +162,11 @@
       this.build();
     }
 
-    /** Reordering needs write access AND the page not turning it off. */
-    get canReorder() { return this.canWrite && this.o.reorder; }
+    /** false = the catalog has no order of its own: always alphabetical. */
+    get isSortable() { return this.meta.sortable !== false; }
+
+    /** Reordering needs write access, a sortable catalog AND the page not turning it off. */
+    get canReorder() { return this.canWrite && this.isSortable && this.o.reorder; }
 
     get active() { return !this.destroyed && this.dlg.open; }
 
@@ -190,7 +196,7 @@
     /** Accent/case-insensitive text for searching. */
     static fold(text) { return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); }
 
-    static boolValue(value) { return value === 'Yes' ? true : value === 'No' ? false : Boolean(value); }
+    static boolValue(value) { return value === 'Yes'; }
 
     /** Valid fields only; `inRow` = editable bool/select (a control in the row), the rest are read-only info. */
     static normalizeFields(list) {
@@ -224,9 +230,9 @@
 
     filterFieldOf() { return this.fields.find(f => f.type === 'bool' && f.filter) || null; }
 
-    /** The catalog declares the bool field `active` and this item has it off (unchecked). */
+    /** The catalog declares the bool field `active` and this item has it off (unchecked). Missing from the row = ignored. */
     isInactive(item) {
-      return this.fields.some(f => f.key === 'active' && f.type === 'bool') && !CatalogDialog.boolValue(item.f.active);
+      return this.fields.some(f => f.key === 'active' && f.type === 'bool' && f.key in item.f) && !CatalogDialog.boolValue(item.f.active);
     }
 
     /** The special field `icon` (select = picker, text = shown as is) or null. When declared it is the only source of the icon. */
@@ -249,17 +255,22 @@
 
     isFiltered() { return this.filter.trim() !== '' || this.boolFilter !== ''; }
 
-    /** Items matching the search text and the yes/no filter (all items when neither is set). */
+    /** Items matching the search text and the yes/no filter (all items when neither is set). A row without the filtered field is never hidden by it. */
     visibleItems() {
       const q = CatalogDialog.fold(this.filter.trim());
       const f = this.filterField;
       const want = this.boolFilter;
       if (!q && !(f && want)) return this.items;
       return this.items.filter(it =>
-          (!q || CatalogDialog.fold(it.name).includes(q)) && (!f || !want || CatalogDialog.boolValue(it.f[f.key]) === (want === 'yes')));
+          (!q || CatalogDialog.fold(it.name).includes(q)) && (!f || !want || !(f.key in it.f) || CatalogDialog.boolValue(it.f[f.key]) === (want === 'yes')));
     }
 
-    /** Server-controlled values from a reply (since, defaults, the name as stored...) are merged into the row. */
+    /** Not sortable => alphabetical. Sortable => the order is left as is. */
+    sortItems() {
+      if (!this.isSortable) this.items.sort((a, b) => NAME_ORDER.compare(a.name, b.name));
+    }
+
+    /** The complete row from a reply (since, defaults, the name as stored...) is merged into the item. */
     mergeRow(item, reply) {
       if (!reply || !reply.row || typeof reply.row !== 'object') return;
       const { [this.meta.idField]: id, [this.meta.nameField]: name, ...f } = reply.row;   // same split as load(); the id never changes
@@ -271,7 +282,7 @@
     payload(action, data) {
       const { idField, nameField } = this.meta;
       switch (action) {
-        case 'insert':  return { [nameField]: data.name };
+        case 'insert':  return { [nameField]: data.name, ...(this.isSortable ? { position: this.items.length + 1 } : {}) };   // new items go last
         case 'update':  return { [idField]: data.item.id, ...data.changes };   // only what changed
         case 'delete':  return { [idField]: data.item.id };
         case 'reorder': return { order: data.items.map((it, i) => ({ [idField]: it.id, position: i + 1 })) };
@@ -620,8 +631,8 @@
       const reply = await this.request('list', { mode: this.o.mode === 'R/W' ? 'R/W' : 'R/O' });
       if (!this.active) return;
       const meta = reply && reply.meta;
-      const hasMeta = meta && ['idField', 'nameField', 'listKey'].every(k => typeof meta[k] === 'string' && meta[k] !== '');
-      const rows = hasMeta && reply[meta.listKey];
+      const hasMeta = meta && ['idField', 'nameField'].every(k => typeof meta[k] === 'string' && meta[k] !== '');
+      const rows = hasMeta && reply.rows;
       if (!Array.isArray(rows)) throw new Error('unexpected reply');
       this.meta = { ...META_DEFAULTS, ...meta };                         // each reply fully replaces the schema (no stale fields)
       this.fields = CatalogDialog.normalizeFields(this.meta.fields);
@@ -632,6 +643,7 @@
         const { [idField]: id, [nameField]: name, ...f } = r;            // extra fields ride in item.f
         return { id, name: String(name), f };
       });
+      this.sortItems();
       this.canWrite = reply.permission === 'R/W';                       // anything else => read only
       if (!this.filterFieldOf()) this.boolFilter = '';
       else if (!this.loaded) this.boolFilter = this.canWrite ? '' : 'yes';   // first load: viewers see active items first, editors see all; later loads keep the user's choice
@@ -704,8 +716,8 @@
       const done = await this.execute('insert', this.payload('insert', { name }), reply => {
         const item = { id: reply.id, name, f: {} };
         this.mergeRow(item, reply);                                      // server defaults: active, since...
-        const at = Number.isInteger(reply.position) ? Math.min(Math.max(reply.position - 1, 0), this.items.length) : this.items.length;
-        this.items.splice(at, 0, item);                                  // server-chosen position, default: last
+        this.items.push(item);                                           // last, the position sent
+        this.sortItems();                                                // or alphabetical
         if (this.visibleItems().includes(item)) this.paintRow(item);
         else this.clearFilters();                                        // hidden by the filters => show everything
         this.focusRow(item.id);
@@ -743,6 +755,7 @@
         const saved = await this.execute('update', this.payload('update', { item, changes: { [this.meta.nameField]: name } }), reply => {
           item.name = name;
           this.mergeRow(item, reply);
+          this.sortItems();
           this.setEditing(null);
           this.paintRow(item);
         });
@@ -785,14 +798,14 @@
       const item = this.items.find(it => String(it.id) === id);
       const field = this.fields.find(f => f.key === key);
       if (!item || !field) return;
-      const current = item.f[key];
-      let value = field.type === 'bool' ? (current === 'Yes' || current === 'No' ? (raw ? 'Yes' : 'No') : Boolean(raw)) : (field.options.find(o => String(o.value) === raw) || {}).value;
+      let value = field.type === 'bool' ? (raw ? 'Yes' : 'No') : (field.options.find(o => String(o.value) === raw) || {}).value;
       if (value === undefined && key === 'icon' && raw === '') value = '';   // "No icon" needs no option
       if (value === undefined) return this.paintRow(item);
       const shownAt = this.visibleItems().indexOf(item);
       const done = await this.execute('update', this.payload('update', { item, changes: { [key]: value } }), reply => {
         item.f[key] = value;
         this.mergeRow(item, reply);
+        this.sortItems();
         this.paintRow(item);
       });
       if (!this.active) return;
@@ -905,15 +918,11 @@
       for (const r of rows) r.tabIndex = r === active && r.dataset.id !== this.editingId ? 0 : -1;
     }
 
-    /** Status-bar fields: all read-only meta.fields, plus `since` by default whenever rows carry it.
+    /** Status-bar fields: all read-only meta.fields.
      *  Viewers have no dropdowns in the row, so their selects go here too (not `css` nor `icon`: the row already shows them). */
     detailFields() {
       const iconField = this.iconField();
-      const info = this.fields.filter(f => f !== iconField && (!f.inRow || (!this.canWrite && f.type === 'select' && f.key !== 'css')));
-      if (!this.fields.some(f => f.key === 'since') && this.items.some(it => it.f.since !== undefined && it.f.since !== null && it.f.since !== '')) {
-        info.unshift({ key: 'since', type: 'date', label: 'Since', inRow: false });
-      }
-      return info;
+      return this.fields.filter(f => f !== iconField && (!f.inRow || (!this.canWrite && f.type === 'select' && f.key !== 'css')));
     }
 
     /** Read-only fields of the hovered row, else of the selected one, go to the status bar (only if the catalog has any). */
@@ -1000,7 +1009,7 @@
       const canWrite = this.canWrite;
       const isEditing = canWrite && id === this.editingId;
       const row = el('li', { className: `cd-row${id === this.selectedId ? ' cd-selected' : ''}${this.isInactive(item) ? ' cd-inactive' : ''}`, dataset: { id } });
-      for (const f of this.fields) {                                     // data-<key> hooks, e.g. li[data-active="false"], li[data-css="red"]
+      for (const f of this.fields) {                                     // data-<key> hooks, e.g. li[data-active="No"], li[data-css="red"]
         const v = item.f[f.key];
         if (v !== undefined && v !== null) row.dataset[f.key] = String(v);
       }
@@ -1029,7 +1038,7 @@
       }
       entryEl.append(nameEl);
       row.append(entryEl);
-      const controls = this.fields.filter(f => f.inRow).map(f => canWrite ? this.renderControl(item, f) : this.renderLabel(item, f)).filter(Boolean);
+      const controls = this.fields.filter(f => f.inRow && f.key in item.f).map(f => canWrite ? this.renderControl(item, f) : this.renderLabel(item, f)).filter(Boolean);
       if (controls.length) row.append(el('span', { className: 'cd-fields' }, ...controls));
       if (canWrite) {
         const moves = this.canReorder ? [btn('up', '▲', 'Move up', '', { tabIndex: -1 }), btn('down', '▼', 'Move down', '', { tabIndex: -1 })] : [];
