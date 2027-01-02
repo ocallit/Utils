@@ -29,6 +29,6 @@ CREATE TABLE catalog (
     sort_order  MEDIUMINT UNSIGNED NOT NULL DEFAULT 9000,
 
     PRIMARY KEY (catalog_id),
-    UNIQUE KEY unique_catalog_label (label),
+    UNIQUE KEY unique_label (label),
     KEY catalog_order (sort_order, label)
-) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;

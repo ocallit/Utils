@@ -4,68 +4,11 @@
 
 declare(strict_types=1);
 
+namespace Ocallit\Utils\Catalog;
+
 use Ocallit\Sqler\SqlExecutor;
-
-/**
- *
- * @example $perm = CatalogPermission::tryFrom($user['permission_catalog_x'] ?? CatalogPermission::No) ?? CatalogPermission::No;
- */
-enum CatalogPermission: string {
-    /**
-     * No access; the catalog is completely secret (as if it did not exist).
-     * Cannot view, list search, or use the catalog, and cannot see which
-     * catalog entry is assigned to an entity.
-     */
-    case No = 'No';
-
-    /**
-     * Read-only access.
-     * Can view/use the catalog entries and see how entities are catalogued.
-     * Cannot create, modify, rename, reorder, or delete catalog entries.
-     */
-    case ReadOnly = 'R/O';
-
-    /**
-     * Read-write access.
-     * Can view/use the catalog entries and see how entities are catalogued.
-     * Can create, modify, rename, reorder, or delete catalog entries.
-     */
-    case ReadWrite = 'R/W';
-}
-
-/**
- * Defines what happens to existing references in related tables when a catalog
- * entry is soft-deleted (active = 'No').
- *
- * Unlike SQL ON DELETE clauses, these rules are enforced in PHP because a soft
- * delete performs an UPDATE rather than removing the row.
- */
-enum CatalogOnSoftDelete: string {
-    /**
-     * Block the soft delete if any related table references this entry.
-     * Mirrors SQL ON DELETE RESTRICT (use for required catalogs).
-     */
-    case Restrict = 'restrict';
-
-    /**
-     * Delete matching rows in related tables, then soft-delete the entry.
-     * Mirrors SQL ON DELETE CASCADE — only list pivot/link tables (e.g. tags),
-     * never parent entity tables.
-     */
-    case Cascade = 'cascade';
-
-    /**
-     * Set the reference column to NULL on matching related rows, then soft-delete.
-     * Mirrors SQL ON DELETE SET NULL.
-     */
-    case SetNull = 'set_null';
-
-    /**
-     * Soft-delete the entry and leave existing entity references untouched.
-     * Use for business/historical catalogs where past records keep their value.
-     */
-    case KeepReferences = 'keep_references';
-}
+use Ocallit\Sqler\QueryBuilder;
+use Ocallit\Sqler\SqlUtils;
 
 class Catalog {
 
@@ -82,9 +25,9 @@ class Catalog {
         protected readonly SqlExecutor $sqlExecutor,
         protected readonly string $table = 'catalog',
         protected readonly string $labelField = 'label',
-        protected  string $idField = '',
+        protected string $idField = '',
         protected array $references = [],
-        protected CatalogOnSoftDelete $catalogOnSoftDelete = CatalogOnSoftDelete::KeepReferences,
+        protected CatalogOnDelete $catalogOnDelete = CatalogOnDelete::KeepReferences,
         protected readonly CatalogPermission $permission = CatalogPermission::ReadOnly,
 
     ) {
@@ -101,7 +44,28 @@ class Catalog {
      *                                      Unknown IDs, empty values, and duplicates are silently ignored.
      * @return array<int|string, array<string, string>>
      */
-    public function getCatalog(array $includeIds = [], bool $includeInactive = false): array { return []; }
+    public function getCatalog(array $includeIds = [], bool $includeInactive = false): array {
+        $table = SqlUtils::fieldIt($this->table);
+        $labelField = SqlUtils::fieldIt($this->labelField);
+        $method = __METHOD__;
+        $where = [];
+        if(!$includeInactive) {
+            $where['active'] = 'Yes';
+            if(!empty($includeIds))
+                $where[$this->idField] = $includeIds;
+            $w = new QueryBuilder()->where($where, 'OR');
+            return $this->sqlExecutor->arrayKeyed(
+                "SELECT /*$method*/ * 
+                    FROM $table WHERE w[query] ORDER BY sort_order, $labelField",
+                $this->idField,
+                $w['parameters']
+            );
+        }
+        return $this->sqlExecutor->arrayKeyed(
+            "SELECT /*$method*/ * 
+                    FROM $table ORDER BY sort_order, $labelField", $this->idField
+            );
+    }
 
     /**
      * Key-label pairs (idField => label), ordered by sort_order, labelField.
@@ -109,23 +73,73 @@ class Catalog {
      * @param array<int|string> $includeIds IDs to include even when inactive and $includeInactive is false.
      * @return array<int|string, string>
      */
-    public function getKeyLabel(array $includeIds = [], bool $includeInactive = false): array { return []; }
+    public function getKeyLabel(array $includeIds = [], bool $includeInactive = false): array {
+        $table = SqlUtils::fieldIt($this->table);
+        $idField = SqlUtils::fieldIt($this->idField);
+        $labelField = SqlUtils::fieldIt($this->labelField);
+        $method = __METHOD__;
+        $where = [];
+        if(!$includeInactive) {
+            $where['active'] = 'Yes';
+            if(!empty($includeIds))
+                $where[$this->idField] = $includeIds;
+            $w = new QueryBuilder()->where($where, 'OR');
+            return $this->sqlExecutor->keyValue(
+                "SELECT /*$method*/ $idField, $labelField
+                    FROM $table WHERE w[query] ORDER BY sort_order, $labelField",
+                $w['parameters']
+            );
+        }
+        return $this->sqlExecutor->keyValue(
+            "SELECT /*$method*/ $idField, $labelField 
+                    FROM $table 
+                    ORDER BY sort_order, $labelField"
+        );
+    }
 
 
-    /** @return array<string, string>|null */
-    public function getById(int|string $id): ?array { return []; }
+    /** @return array<string, string> */
+    public function getById(int|string $id): array {
+        $table = SqlUtils::fieldIt($this->table);
+        $idField = SqlUtils::fieldIt($this->idField);
+        $method = __METHOD__;
+        return $this->sqlExecutor->row("SELECT /*$method*/ * FROM $table WHERE $idField = ?", [$id]);
+    }
 
-    /** Accent/case-insensitive lookup. @return array<string, mixed>|null */
-    public function getByLabel(string $label): ?array { return []; }
+    /** Accent/case-insensitive lookup. @return array<string, string> */
+    public function getByLabel(string $label): array {
+        $table = SqlUtils::fieldIt($this->table);
+        $labelField = SqlUtils::fieldIt($this->labelField);
+        $method = __METHOD__;
+        return $this->sqlExecutor->row("SELECT /*$method*/ * FROM $table WHERE $labelField = ?", [$label]);
+    }
 
-    //endregion a
+    //endregion read, get catalog and entries
 
     //region validation & per-instance memoization
-    public function isValidId(int|string $id, bool $includeInactive = false): bool { return true; }
+    public function hasId(int|string $id, bool $includeInactive = false): bool {
+        $table = SqlUtils::fieldIt($this->table);
+        $idField = SqlUtils::fieldIt($this->idField);
+        $method = __METHOD__;
+        if($includeInactive) {
+            $has = $this->sqlExecutor->firstValue("SELECT /*$method*/ 'Yes' FROM $table WHERE $idField = ?", [$id], 'No');
+            return $has === 'Yes';
+        }
+        $has = $this->sqlExecutor->firstValue("SELECT /*$method*/ active FROM $table WHERE $idField = ?", [$id], 'No');
+        return $has === 'Yes';
+    }
 
-    public function isValidLabel(string $label, bool $includeInactive = false): bool { return true; }
-
-    public function invalidateCache(): void {}
+    public function hasLabel(string $label, bool $includeInactive = false): bool {
+        $table = SqlUtils::fieldIt($this->table);
+        $labelField = SqlUtils::fieldIt($this->labelField);
+        $method = __METHOD__;
+        if($includeInactive) {
+            $has = $this->sqlExecutor->firstValue("SELECT /*$method*/ 'Yes' FROM $table WHERE $labelField = ?", [$label], 'No');
+            return $has === 'Yes';
+        }
+        $has = $this->sqlExecutor->firstValue("SELECT /*$method*/ active FROM $table WHERE $labelField = ?", [$label], 'No');
+        return $has === 'Yes';
+    }
 
     //endregion
 
@@ -136,14 +150,30 @@ class Catalog {
 
     /** @return array<string, mixed> { permission, meta, [listKey] } */
     public function list(string $requestedMode = 'R/O'): array {
-        return [];
+        return array_values($this->getCatalog([], true));
     }
 
-    /** @return array<string, mixed> { result, id?, position?, row?, message? } */
-    public function insert(array $values): array { return []; }
+    /** @return array<string, string> */
+    public function insert(array $values): array {
+        $builder = new QueryBuilder();
+        $insert = $builder->insert($this->table, $values);
+        $this->sqlExecutor->query($insert);
+        $id = $this->sqlExecutor->last_insert_id();
+        return $this->getById($id);
+    }
 
     /** @param array<string, mixed> $changes @return array<string, mixed> { result, row?, message? } */
-    public function update(int|string $id, array $changes): array { return []; }
+    public function update(int|string $id, array $changes): array {
+        $builder = new QueryBuilder();
+        $update = $builder->update($this->table, $changes, [$this->idField => $id], __METHOD__);
+        try {
+            $this->sqlExecutor->query($update['query'], $update['parameters']);
+        } catch(\Exception $e) {
+            //@ToDo if error is unique key violation nicely report label is already in use choose another name! else return a nice error messsage
+            return [];
+        }
+        return $this->getById($id);
+    }
 
     /**
      * Soft delete entry
@@ -162,16 +192,16 @@ class Catalog {
     //region Subclass extension hooks. Override thisif needed
 
     /** Return refusal message if item cannot be deleted, or null if allowed. */
-    public function softDeleteAllowed(int|string $id): ?string { return null; }
+    public function deleteAllowed(int|string $id): ?string { return null; }
 
-    protected function softDeleteAction(int|string $id, SqlExecutor $sqlExecutor): void {  }
+    protected function deleteAction(int|string $id): void {  }
 
     /**
      * Optional hook called to add metadata (e.g. attach `used` counts, ...).
      *
      * @param <int|string, array<string, string>> $catalog by id
      */
-    protected function fillCatalog(array &$catalog): void { }
+    public function fillCatalog(array &$catalog): void { }
 
     //endregion
 
