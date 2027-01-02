@@ -14,20 +14,20 @@
  */
 
 /*
- * Tag catalog for MySQL 8.0.16+.
+ * Catalog for MySQL 8.0.16+.
  * The API calculates used from the application's references and maintains
  * sort_order on writes.
  */
-CREATE TABLE tag (
-    tag_id      MEDIUMINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    tag         VARCHAR(32) NOT NULL,
+CREATE TABLE catalog (
+    catalog_id  MEDIUMINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    label       VARCHAR(32) NOT NULL,
     active      ENUM('Yes', 'No') NOT NULL DEFAULT 'Yes',
     CONSTRAINT valid_active CHECK (active + 0 > 0),
     css         VARCHAR(128) NOT NULL DEFAULT '',
     since       DATE NOT NULL DEFAULT (CURRENT_DATE),
     sort_order  MEDIUMINT UNSIGNED NOT NULL DEFAULT 9000,
 
-    PRIMARY KEY (tag_id),
-    UNIQUE KEY unique_tag_name (tag),
-    KEY tag_order (sort_order, tag)
+    PRIMARY KEY (catalog_id),
+    UNIQUE KEY unique_catalog_label (label),
+    KEY catalog_order (sort_order, label)
 ) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

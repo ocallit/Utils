@@ -6,22 +6,22 @@
    * every write is sent first; the UI changes only after the server accepts it.
    *
    * USAGE (per page; the server owns the schema, the page only says what it needs)
-   *   new CatalogDialog({ api: './api/tag', mode: 'R/W' }).open();       // or mode: 'R/O'
-   *   <button data-catalog="./api/tag" data-mode="R/O">Tags</button>      // auto-wired, no JS needed
-   *   <button data-catalog="./api/tag" data-mode="R/W" data-reorder="off">   // no reordering (also: reorder:false)
+   *   new CatalogDialog({ api: './api/catalog', mode: 'R/W' }).open();       // or mode: 'R/O'
+   *   <button data-catalog="./api/catalog" data-mode="R/O">Catalog</button>      // auto-wired, no JS needed
+   *   <button data-catalog="./api/catalog" data-mode="R/W" data-reorder="off">   // no reordering (also: reorder:false)
    *   The dialog is draggable by its header and resizable from its bottom-right corner.
    *   Listen for writes accepted by the server:  document.addEventListener('catalogchange', e => e.detail)
    *
-   * API CONTRACT  (url = options.api, e.g. './api/tag')
+   * API CONTRACT  (url = options.api, e.g. './api/catalog')
    *
    * All actions: POST url?action=<list|insert|update|delete|reorder>, JSON body, JSON reply.
    * One endpoint per catalog; the server dispatches on the `action` query param.
    *
    * LIST     POST url?action=list      body { mode: 'R/W' | 'R/O' }     (what THIS page wants)
    *   reply  { permission: 'R/W' | 'R/O',     // effective = R/W only if the page asked for R/W AND the user may write
-   *            meta: { idField: 'tag_id', nameField: 'tag', listKey: 'tag',      // required: the schema, owned by the server
-   *                    itemLabel: 'tag', itemLabelPlural: 'tags',                // optional (plural defaults to itemLabel + 's')
-   *                    title: 'Tags', maxLength: 32 },                           // optional (defaults: 'Catalog', 32)
+   *            meta: { idField: 'catalog_id', nameField: 'label', listKey: 'catalog',      // required: the schema, owned by the server
+   *                    itemLabel: 'entry', itemLabelPlural: 'entries',                // optional (plural defaults to itemLabel + 's')
+   *                    title: 'Catalog', maxLength: 32 },                           // optional (defaults: 'Catalog', 32)
    *            [listKey]: [ { [idField]: 7, [nameField]: 'urgent', active: 'Yes', ... }, ... ] }   // display order
    *
    * OPTIONAL EXTRA FIELDS (all optional; a catalog without them is just id + name)
@@ -33,8 +33,8 @@
    *     { key:'used',   type:'number', label:'Used by' } ]                             // types: bool select text date datetime number
    *   Field keys become lowercase HTML data-<key> attributes, so use lowercase snake_case (a-z, 0-9, _).
    *   Each row's values sit next to the id and name, and also become data-<key> attributes on the row for CSS.
-   *   update body: { [idField]: 7, <only what changed> }   e.g. { tag_id: 7, active: 'No' }
-   *          e.g. { permission:'R/W', meta:{...}, tag:[ {tag_id:7, tag:'urgent'} ] }
+   *   update body: { [idField]: 7, <only what changed> }   e.g. { catalog_id: 7, active: 'No' }
+   *          e.g. { permission:'R/W', meta:{...}, catalog: [ {catalog_id:7, label:'urgent'} ] }
    *
    * WRITES   POST url?action=...   Content-Type: application/json
    *   insert   body { [nameField]: 'new name' }
@@ -99,7 +99,7 @@
 
     /**
      * @param {object}   options
-     * @param {string}   options.api        base url, e.g. './api/tag'
+     * @param {string}   options.api        base url, e.g. './api/catalog'
      * @param {string}   [options.mode]     'R/W' or 'R/O' = what this page needs (default 'R/O')
      * @param {boolean}  [options.reorder]  false hides the drag handle and ▲▼ (default true)
      * @param {number}   [options.timeoutMs] list request timeout (default 15000)
@@ -196,6 +196,11 @@
     }
 
     filterFieldOf() { return this.fields.find(f => f.type === 'bool' && f.filter) || null; }
+
+    /** The catalog declares the bool field `active` and this item has it off (unchecked). */
+    isInactive(item) {
+      return this.fields.some(f => f.key === 'active' && f.type === 'bool') && !CatalogDialog.boolValue(item.f.active);
+    }
 
     isFiltered() { return this.filter.trim() !== '' || this.boolFilter !== ''; }
 
@@ -874,7 +879,7 @@
       const id = String(item.id);
       const canWrite = this.canWrite;
       const isEditing = canWrite && id === this.editingId;
-      const row = el('li', { className: `cd-row${id === this.selectedId ? ' cd-selected' : ''}`, dataset: { id } });
+      const row = el('li', { className: `cd-row${id === this.selectedId ? ' cd-selected' : ''}${this.isInactive(item) ? ' cd-inactive' : ''}`, dataset: { id } });
       for (const f of this.fields) {                                     // data-<key> hooks, e.g. li[data-active="false"], li[data-css="red"]
         const v = item.f[f.key];
         if (v !== undefined && v !== null) row.dataset[f.key] = String(v);
@@ -894,7 +899,8 @@
 
       const icons = this.fields.filter(f => f.type === 'select' && f.inRow)
           .map(f => (f.options.find(o => String(o.value) === String(item.f[f.key])) || {}).icon).filter(Boolean);
-      if (icons.length) row.append(el('span', { className: 'cd-fieldicon', 'aria-hidden': 'true', textContent: icons.join(' ') }));
+      const entryEl = el('span', { className: 'cd-entry', dataset: { cdEntry: '' } });   // icon + name, target it with [data-cd-entry]
+      if (icons.length) entryEl.append(el('span', { className: 'cd-fieldicon', 'aria-hidden': 'true', textContent: icons.join(' ') }));
       const nameEl = el('span', { className: 'cd-name', textContent: item.name });
       const cssField = this.fields.find(f => f.key === 'css');
       if (cssField && item.f.css) {
@@ -902,7 +908,8 @@
             .filter(c => /^[A-Za-z_-][A-Za-z0-9_-]*$/.test(c) && c !== 'cd' && !c.startsWith('cd-'));
         if (classes.length) nameEl.classList.add(...classes);
       }
-      row.append(nameEl);
+      entryEl.append(nameEl);
+      row.append(entryEl);
       const controls = this.fields.filter(f => f.inRow).map(f => canWrite ? this.renderControl(item, f) : this.renderLabel(item, f)).filter(Boolean);
       if (controls.length) row.append(el('span', { className: 'cd-fields' }, ...controls));
       if (canWrite) {

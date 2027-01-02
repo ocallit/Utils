@@ -52,9 +52,8 @@ dialog.cd[open] { display: flex; flex-direction: column; }
 :where(dialog.cd) .cd-add label { font-weight: 600; white-space: nowrap; }
 :where(dialog.cd) .cd-details { margin: 0; padding: .45rem 1rem; min-height: 2.1rem; border-top: 1px solid var(--cd-line); color: var(--cd-muted); font-size: .85rem; overflow-wrap: anywhere; }
 :where(dialog.cd) .cd-row.cd-selected { border-color: var(--cd-accent); background: var(--cd-sel); }
-:where(dialog.cd .cd-row[data-active="false"] .cd-name, dialog.cd .cd-row[data-active="No"] .cd-name) { color: var(--cd-muted); }
-:where(dialog.cd) .cd-row[data-active="false"] .cd-name,
-:where(dialog.cd) .cd-row[data-active="No"] .cd-name { font-style: italic; opacity: .65; }
+:where(dialog.cd .cd-row.cd-inactive .cd-name) { color: var(--cd-muted); }
+:where(dialog.cd) .cd-row.cd-inactive .cd-name { font-style: italic; opacity: .65; }
 :where(dialog.cd) .cd-fields { display: flex; align-items: center; gap: .6rem; }
 :where(dialog.cd) .cd-fieldicon { min-width: 1.2rem; text-align: center; }
 :where(dialog.cd) .cd-check { width: 1rem; height: 1rem; margin: 0; accent-color: var(--cd-accent); cursor: pointer; }
@@ -82,7 +81,8 @@ dialog.cd[open] { display: flex; flex-direction: column; }
 :where(dialog.cd) .cd-handle { color: var(--cd-muted); user-select: none; width: 1.1rem; text-align: center; }
 :where(dialog.cd) .cd-handle[draggable="true"] { cursor: grab; }
 :where(dialog.cd) .cd-handle[draggable="true"]:active { cursor: grabbing; }
-:where(dialog.cd) .cd-name { flex: 0 1 auto; margin-right: auto; min-width: 0; overflow-wrap: anywhere; cursor: text; }
+:where(dialog.cd) .cd-entry { display: flex; align-items: center; gap: .4rem; flex: 0 1 auto; margin-right: auto; min-width: 0; }
+:where(dialog.cd) .cd-name { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; cursor: text; }
 :where(dialog.cd) .cd-actions { display: flex; gap: .15rem; }
 /* Row actions appear on hover or keyboard focus; always visible where there is no hover (touch). */
 /* opacity, not visibility: hidden buttons must stay focusable so focus can return to a row after a reload */

@@ -17,21 +17,21 @@ Files: `catalog-dialog.js`, `catalog-dialog.css` (ship these) · `mock-api.js`, 
 <link rel="stylesheet" href="catalog-dialog.css">
 <script src="catalog-dialog.js"></script>
 
-<button data-catalog="./api/tag" data-mode="R/W">Tags</button>                         <!-- editor -->
-<button data-catalog="./api/tag" data-mode="R/O">Tags</button>                         <!-- viewer -->
-<button data-catalog="./api/tag" data-mode="R/W" data-reorder="off">Tags</button>      <!-- no reordering -->
+<button data-catalog="./api/catalog" data-mode="R/W">Catalog</button>                         <!-- editor -->
+<button data-catalog="./api/catalog" data-mode="R/O">Catalog</button>                         <!-- viewer -->
+<button data-catalog="./api/catalog" data-mode="R/W" data-reorder="off">Catalog</button>      <!-- no reordering -->
 ```
 
 | Attribute | Required | Meaning |
 |---|---|---|
-| `data-catalog` | yes | Endpoint of the catalog, e.g. `./api/tag` |
+| `data-catalog` | yes | Endpoint of the catalog, e.g. `./api/catalog` |
 | `data-mode` | no | `R/W` or `R/O` = what *this page* needs. Default `R/O`. |
 | `data-reorder` | no | `off`, `no`, `false` or `0` removes drag handle, ▲▼ and the `reorder` action. Default on. |
 
 Same thing from JavaScript:
 
 ```js
-new CatalogDialog({ api: './api/tag', mode: 'R/W', reorder: true, timeoutMs: 15000,
+new CatalogDialog({ api: './api/catalog', mode: 'R/W', reorder: true, timeoutMs: 15000,
                     onChange: action => {} }).open();
 ```
 
@@ -40,7 +40,7 @@ Each button click creates a new dialog. Closing it removes both dialog elements 
 Optional page event, fired **after** the server accepted a write (nothing needs it to work):
 
 ```js
-document.addEventListener('catalogchange', e => e.detail);   // { api: './api/tag', action: 'insert' }
+document.addEventListener('catalogchange', e => e.detail);   // { api: './api/catalog', action: 'insert' }
 document.addEventListener('catalogerror', e => e.detail);    // { api, action, message }
 ```
 
@@ -77,7 +77,7 @@ After a refusal the dialog is **not** modified; the user reopens it to resync.
 
 ## 3. `list`
 
-**Request** `POST ./api/tag?action=list`
+**Request** `POST ./api/catalog?action=list`
 
 ```json
 { "mode": "R/W" }
@@ -90,15 +90,15 @@ After a refusal the dialog is **not** modified; the user reopens it to resync.
   "permission": "R/W",                  // effective: "R/W" only if the page asked R/W AND the user may write.
                                         // Anything other than exactly "R/W" is treated as read-only.
   "meta": { /* section 4: the schema, owned by the server */ },
-  "tag": [                              // key = meta.listKey; rows in display order
-    { "tag_id": 7, "tag": "urgent", "active": "Yes", "css": "red",
+  "catalog": [                            // key = meta.listKey; rows in display order
+    { "catalog_id": 7, "label": "urgent", "active": "Yes", "css": "red",
       "since": "2025-11-03T09:12:00Z", "used": 12 }
   ]
 }
 ```
 
 The dialog calls `list` **once per open** (and re-reads meta and permission each time). Never after a write.
-If `meta`, one of its three required keys, or the list array is missing the user sees *"The tags list could not be loaded (unexpected reply)."*
+If `meta`, one of its three required keys, or the list array is missing the user sees *"The entries list could not be loaded (unexpected reply)."*
 
 ---
 
@@ -106,10 +106,10 @@ If `meta`, one of its three required keys, or the list array is missing the user
 
 | Key | Required | Default | Meaning |
 |---|---|---|---|
-| `idField` | **yes** | | Name of the id column in rows and requests, e.g. `tag_id` |
-| `nameField` | **yes** | | Name of the name column, e.g. `tag` |
-| `listKey` | **yes** | | Key holding the array in the list reply, e.g. `tag` |
-| `itemLabel` | no | `item` | Singular noun for texts ("New tag", "Search tags…") |
+| `idField` | **yes** | | Name of the id column in rows and requests, e.g. `catalog_id` |
+| `nameField` | **yes** | | Name of the name column, e.g. `label` |
+| `listKey` | **yes** | | Key holding the array in the list reply, e.g. `catalog` |
+| `itemLabel` | no | `item` | Singular noun for texts ("New entry", "Search entries…") |
 | `itemLabelPlural` | no | `itemLabel + "s"` | Plural noun ("categories") |
 | `title` | no | `Catalog` | Dialog title |
 | `maxLength` | no | `32` | Max name length (add and rename inputs) |
@@ -146,7 +146,8 @@ Rules:
 - The status bar for details appears only if the catalog has at least one read-only field; otherwise it is hidden.
 - A row selects on click, or when anything in it gets keyboard focus.
 - Dates: ISO 8601 from the server, shown in the user's locale. A plain `YYYY-MM-DD` is treated as a calendar date (no timezone shift). Numbers display with commas for thousands and a period for decimals, regardless of locale. Integer representations have no decimal point; decimal strings retain their digits and trailing zeros; values in scientific notation (e.g., `1e-7`, `6.02e23`) are displayed as-is as strings. Numeric values remain numbers and numeric strings remain strings in the row data. Send exact or large values as strings, since JSON numbers may lose precision in JavaScript before display. Missing/empty values are skipped.
-- Every field value is also set on the row as a lowercase `data-<key>` attribute (e.g. `li[data-active="No"]`, `li[data-css="red"]`, `li[data-created_by="Alice"]`) so you can style rows by value. Inactive rows are already muted/italic.
+- Every field value is also set on the row as a lowercase `data-<key>` attribute (e.g. `li[data-active="No"]`, `li[data-css="red"]`, `li[data-created_by="Alice"]`) so you can style rows by value. Inactive rows (`active` off) also get the class `cd-inactive` on the `<li>` and are already muted/italic.
+- The icon (if any) and the name are wrapped in one `<span class="cd-entry" data-cd-entry>`; target it from code with `[data-cd-entry]`.
 - If a catalog defines a `css` field, its value (one or more space-separated CSS class names, excluding `cd`/`cd-*`) is applied directly to the item's `<span class="cd-name">` in both R/O and R/W modes so each item renders in its own class inside the dialog; the host page's CSS is responsible for styling those classes (e.g., `background-color`, `color`, padding).
 - View-only dialog: no controls in the rows. `active` shows an **Inactive** label only on inactive rows; any other editable `bool` shows its `label` only when on. An editable `select` moves to the status bar, except `css`, which the name already shows.
 - With a `filter:true` field: editors start on **All**, viewers (R/O) start on the first state (**Active**). Refresh keeps the user's choice.
@@ -161,7 +162,7 @@ All bodies are JSON. `[idField]` and `[nameField]` stand for the names given in 
 ### `insert`
 ```jsonc
 // request
-{ "tag": "new name" }
+{ "label": "new name" }
 // reply
 { "result": true, "id": 12,
   "position": 4,                                         // optional, 1-based; default = last
@@ -172,22 +173,22 @@ All bodies are JSON. `[idField]` and `[nameField]` stand for the names given in 
 
 ### `update` – only what changed
 ```jsonc
-{ "tag_id": 7, "tag": "renamed" }        // rename
-{ "tag_id": 7, "active": "No" }          // toggle a flag
-{ "tag_id": 7, "css": "blue" }           // dropdown
+{ "catalog_id": 7, "label": "renamed" }        // rename
+{ "catalog_id": 7, "active": "No" }          // toggle a flag
+{ "catalog_id": 7, "css": "blue" }           // dropdown
 // reply
 { "result": true }                       // row optional: server-controlled values to merge
 ```
 
 ### `delete`
 ```jsonc
-{ "tag_id": 7 }
+{ "catalog_id": 7 }
 ```
 The user confirms in a dialog first. Typical refusal: `"“bug” is used by 7 records and cannot be deleted. Deactivate it instead."`
 
 ### `reorder` – all rows
 ```jsonc
-{ "order": [ { "tag_id": 7, "position": 1 }, { "tag_id": 3, "position": 2 } ] }
+{ "order": [ { "catalog_id": 7, "position": 1 }, { "catalog_id": 3, "position": 2 } ] }
 ```
 - Sent for ▲▼ and drag-and-drop; always lists **every** row, positions 1-based.
 - Not available (not sent) when `data-reorder="off"`, when the dialog is read-only, or while a search/filter is active.
@@ -215,7 +216,7 @@ Client (courtesy only, saves a round-trip): empty name; duplicate name (case- an
 
 | Area | Behavior |
 |---|---|
-| Layout | Search (and optional filter) on top · list · details bar · pinned *+ New tag* strip · Close |
+| Layout | Search (and optional filter) on top · list · details bar · pinned *+ New entry* strip · Close |
 | Add | Type, Enter or Add. The new row appears in place (last, or at `position`), is scrolled into view, and the input keeps focus. |
 | Rename | ✎ button or double-click the name; Enter saves, Esc cancels |
 | Delete | 🗑 with a confirmation; refusals come from the server |

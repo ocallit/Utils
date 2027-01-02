@@ -9,7 +9,7 @@
   body { font: 16px/1.4 system-ui, sans-serif; margin: 2rem; }
   button.demo { padding: .5rem 1rem; margin-right: .5rem; font: inherit; cursor: pointer; }
 
-  /* Designer tag classes: applied directly to the tag name <span> inside the dialog (both R/O and R/W). */
+  /* Designer classes: applied directly to the entry name <span> inside the dialog (both R/O and R/W). */
   .red   { background-color: #fee2e2; color: #991b1b; padding: .1rem .55rem; border-radius: 999px; font-weight: 500; }
   .green { background-color: #dcfce7; color: #166534; padding: .1rem .55rem; border-radius: 999px; font-weight: 500; }
   .blue  { background-color: #dbeafe; color: #1e40af; padding: .1rem .55rem; border-radius: 999px; font-weight: 500; }
@@ -23,12 +23,12 @@
 <body>
   <h1>Catalog dialog</h1>
   <p>
-    <button class="demo" data-catalog="./api/tag" data-mode="R/W">Tags – tags page (asks R/W, user can write)</button>
-    <button class="demo" data-catalog="./api/tag" data-mode="R/O">Tags – article page (asks R/O)</button>
-    <button class="demo" data-catalog="./api/tag" data-mode="R/W" data-reorder="off">Tags – no reordering</button>
+    <button class="demo" data-catalog="./api/catalog" data-mode="R/W">Catalog – catalog page (asks R/W, user can write)</button>
+    <button class="demo" data-catalog="./api/catalog" data-mode="R/O">Catalog – article page (asks R/O)</button>
+    <button class="demo" data-catalog="./api/catalog" data-mode="R/W" data-reorder="off">Catalog – no reordering</button>
     <button class="demo" data-catalog="./api/category" data-mode="R/W">Categories (asks R/W, user cannot)</button>
   </p>
-  <p>Server rules in the mock: <code>admin</code> is reserved, tags that are in use (<code>urgent</code>, <code>bug</code>, <code>feature</code>) cannot be deleted, <code>boom</code> returns HTTP 500, duplicates are refused.</p>
+  <p>Server rules in the mock: <code>admin</code> is reserved, entries that are in use (<code>urgent</code>, <code>bug</code>, <code>feature</code>) cannot be deleted, <code>boom</code> returns HTTP 500, duplicates are refused.</p>
 
   <script src="catalog-dialog.js"></script>
   <script src="mock-api.js"></script> <!-- remove this line to use the real ./api/* -->
