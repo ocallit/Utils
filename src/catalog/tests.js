@@ -93,7 +93,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
       if (action !== 'list') return response;
       const reply = await response.json();
       reply.meta.versionField = 'version';
-      reply.catalog.forEach(row => { row.version = 1; });
+      reply.rows.forEach(row => { row.version = 1; });
       return new this.win.Response(JSON.stringify(reply), { status: response.status, headers: response.headers });
     };
     const dialog = await openDialog(this);
@@ -121,7 +121,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     const categories = await openFromButton(this, categoryButton);
     assert.ok(categories.dlg.open, 'Categories button opens its dialog');
     assert.notStrictEqual(categories.dlg, catalog.dlg, 'different buttons have separate dialogs');
-    assert.deepEqual(names(categories), ['Hardware', 'Software', 'Services'], 'Categories button loads its own catalog');
+    assert.deepEqual(names(categories), ['Hardware', 'Services', 'Software'], 'Categories button loads its own catalog');
     assert.ok(categories.elAdd.hidden, 'Categories respects the mock user permission');
     closeFromButton(categories);
 
@@ -129,7 +129,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     assert.notStrictEqual(reopened.dlg, catalog.dlg, 'the Catalog button creates a new dialog');
     assert.ok(reopened.dlg.open, 'the new dialog is open');
     assert.ok(rowNamed(reopened, 'Button test'), 'reopening reloads the Catalog from the mock');
-    assert.deepEqual(names(categories), ['Hardware', 'Software', 'Services'], 'opening Catalog leaves Categories unchanged');
+    assert.deepEqual(names(categories), ['Hardware', 'Services', 'Software'], 'opening Catalog leaves Categories unchanged');
   });
 
   QUnit.test('the no-reordering button still allows normal edits', async function (assert) {
@@ -403,7 +403,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     viewer.destroy();
 
     const categories = await openDialog(this, 'R/W', './api/category');
-    assert.deepEqual(names(categories), ['Hardware', 'Software', 'Services'], 'loads a second catalog');
+    assert.deepEqual(names(categories), ['Hardware', 'Services', 'Software'], 'loads a second catalog');
     assert.strictEqual(categories.dlg.querySelector('h2').textContent, 'Categories', 'its title also comes from server metadata');
     assert.ok(categories.elAdd.hidden, 'server can restrict a requested editor to read-only');
   });
@@ -416,7 +416,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
         { key: 'featured', type: 'bool', label: 'Featured', editable: true },
         { key: 'priority', type: 'select', label: 'Priority', editable: true, options: [{ value: 'h', label: 'High' }] }
       );
-      reply.catalog.forEach((row, i) => { row.featured = i === 0; row.priority = 'h'; });
+      reply.rows.forEach((row, i) => { row.featured = i === 0 ? 'Yes' : 'No'; row.priority = 'h'; });
       return new this.win.Response(JSON.stringify(reply), { status: 200 });
     };
     const viewer = await openDialog(this, 'R/O');
@@ -587,7 +587,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     assert.strictEqual(await html('<svg viewBox="0 0 1 1" onload="boom()"><use href="/s.svg#a"></use><script>boom()</'+'script></svg>'), '<svg viewBox="0 0 1 1"><use href="/s.svg#a"></use></svg>', 'scripts and handlers are removed');
     assert.strictEqual(await html('<img src="javascript:boom()" onerror="boom()"><a href="/x">x</a><img src="http://[">'), '<img><img>', 'unsafe or invalid urls and other tags are removed');
     assert.strictEqual(await iconOf((f, reply) => { f.editable = false; }).then(h => h.startsWith('<svg')), true, 'a read-only icon field still shows its icon');
-    assert.strictEqual(await iconOf((f, reply) => { f.type = 'text'; reply.catalog[0].icon = '<b>🔥</b>'; }), '&lt;b&gt;🔥&lt;/b&gt;', 'a text icon is never parsed as HTML');
+    assert.strictEqual(await iconOf((f, reply) => { f.type = 'text'; reply.rows[0].icon = '<b>🔥</b>'; }), '&lt;b&gt;🔥&lt;/b&gt;', 'a text icon is never parsed as HTML');
     assert.strictEqual(await iconOf((f, reply) => { reply.meta.fields = reply.meta.fields.filter(x => x !== f); }), '🔴', 'without an icon field the other selects provide it');
   });
 
@@ -703,7 +703,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
         { key: 'small', type: 'number', label: 'Small' },
         { key: 'sci_str', type: 'number', label: 'Sci' }
       );
-      Object.assign(reply[reply.meta.listKey][0], {
+      Object.assign(reply.rows[0], {
         large_count: '9007199254740993', exact_decimal: '-12345.678900',
         whole: 1234567, amount: 1234.5, small: 1e-7, sci_str: '0.05e1'
       });
@@ -737,7 +737,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
         { key: 'createdBy', type: 'text', label: 'Camel key' },
         { key: 'created-by', type: 'text', label: 'Hyphen key' }
       );
-      Object.assign(reply[reply.meta.listKey][0], { created_by: 'Alice', createdBy: 'Carol', 'created-by': 'Bob' });
+      Object.assign(reply.rows[0], { created_by: 'Alice', createdBy: 'Carol', 'created-by': 'Bob' });
       return new this.win.Response(JSON.stringify(reply), { status: response.status, headers: response.headers });
     };
     const dialog = await openDialog(this);
@@ -766,7 +766,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
       if (new URL(args[0], this.win.location.href).searchParams.get('action') !== 'list') return response;
       const reply = await response.json();
       reply.meta.fields = reply.meta.fields.filter(field => field.key === 'active' || field.key === 'since');
-      reply[reply.meta.listKey].forEach(row => { delete row.used; });
+      reply.rows.forEach(row => { delete row.used; });
       return new this.win.Response(JSON.stringify(reply), { status: response.status, headers: response.headers });
     };
 
@@ -1187,7 +1187,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
       const response = await mockFetch(...args);
       if (new URL(args[0], this.win.location.href).searchParams.get('action') !== 'list') return response;
       const reply = await response.json();
-      reply.catalog[0].css = 'badge red cd-hack cd';
+      reply.rows[0].css = 'badge red cd-hack cd';
       return new this.win.Response(JSON.stringify(reply), { status: response.status, headers: response.headers });
     };
     const multi = await openDialog(this, 'R/O');
@@ -1206,20 +1206,106 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     assert.strictEqual(style.borderTopStyle, 'none', 'host element with .cd-row does not receive widget border');
   });
 
-  QUnit.test('shows since in the status bar by default when rows include it without meta.fields', async function (assert) {
+  QUnit.test('row values not declared in meta.fields are ignored, including since and sort_order', async function (assert) {
     const mockFetch = this.win.fetch;
     this.win.fetch = async (...args) => {
       const response = await mockFetch(...args);
       if (new URL(args[0], this.win.location.href).searchParams.get('action') !== 'list') return response;
       const reply = await response.json();
-      reply.category[0].since = '2026-01-15';
+      Object.assign(reply.rows[0], { since: '2026-01-15', sort_order: 9000 });
       return new this.win.Response(JSON.stringify(reply), { status: response.status, headers: response.headers });
     };
     const dialog = await openDialog(this, 'R/O', './api/category');
-    const expectedDate = new this.win.Date('2026-01-15').toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
-    assert.notOk(dialog.elDetails.hidden, 'status bar is visible by default when rows include since');
-    rowNamed(dialog, 'Hardware').querySelector('.cd-name').click();
-    assert.strictEqual(dialog.elDetails.textContent, `Hardware · Since: ${expectedDate}`, 'since is formatted and shown in the status bar by default');
+    assert.ok(dialog.elDetails.hidden, 'no status bar without declared fields');
+    assert.notOk('since' in rowNamed(dialog, 'Hardware').dataset || 'sort_order' in rowNamed(dialog, 'Hardware').dataset, 'the row does not expose them');
+  });
+
+  /** Lets a test change every reply; returns the write requests sent by the dialog. */
+  function editReplies(context, edit) {
+    const mockFetch = context.win.fetch;
+    const requests = [];
+    context.win.fetch = async (...args) => {
+      const action = new URL(args[0], context.win.location.href).searchParams.get('action');
+      if (action !== 'list') requests.push({ action, body: JSON.parse(args[1].body) });
+      const reply = await (await mockFetch(...args)).json();
+      edit(reply, action);
+      return new context.win.Response(JSON.stringify(reply), { status: 200 });
+    };
+    return requests;
+  }
+
+  QUnit.test('the rows always come in `rows`', async function (assert) {
+    editReplies(this, reply => { reply.meta.listKey = 'catalog'; reply.catalog = []; });
+    const dialog = await openDialog(this);
+    assert.strictEqual(rows(dialog).length, 5, 'meta.listKey has no effect');
+  });
+
+  QUnit.test('fields missing from a row are ignored', async function (assert) {
+    editReplies(this, (reply, action) => {
+      if (action === 'list') ['active', 'css', 'icon', 'since'].forEach(key => { delete reply.rows[0][key]; });
+    });
+    const viewer = await openDialog(this, 'R/O');
+    assert.ok(rowNamed(viewer, 'urgent'), 'the Active filter does not hide the row');
+    assert.notOk(rowNamed(viewer, 'urgent').classList.contains('cd-inactive'), 'missing active is not inactive');
+    assert.notOk(rowNamed(viewer, 'urgent').querySelector('.cd-badge'), 'and has no Inactive label');
+    viewer.destroy();
+    const editor = await openDialog(this);
+    assert.strictEqual(rowNamed(editor, 'urgent').querySelectorAll('[data-field]').length, 0, 'no controls for missing fields');
+    assert.strictEqual(rowNamed(editor, 'bug').querySelectorAll('[data-field]').length, 3, 'other rows keep theirs');
+  });
+
+  QUnit.test('only "Yes" checks a bool, and the checkbox sends "Yes" or "No"', async function (assert) {
+    const requests = editReplies(this, (reply, action) => {
+      if (action === 'list') [true, 'NO', '1', null].forEach((value, i) => { reply.rows[i].active = value; });
+    });
+    const dialog = await openDialog(this);
+    const checked = rows(dialog).filter(row => row.querySelector('[data-field="active"]').checked);
+    assert.deepEqual(checked.map(row => row.dataset.id), ['5'], 'anything else is off');
+    await write(dialog, () => change(this.win, rowNamed(dialog, 'urgent').querySelector('[data-field="active"]'), true));
+    assert.deepEqual(requests[0].body, { catalog_id: 1, active: 'Yes' }, 'the enum is sent whatever the row held');
+  });
+
+  QUnit.test('sortable: a new item goes last and its position is sent', async function (assert) {
+    const requests = editReplies(this, (reply, action) => { if (action === 'insert') reply.position = 1; });
+    let dialog = await openDialog(this);
+    dialog.elInput.value = 'alpha';
+    await write(dialog, () => dialog.elAdd.querySelector('button').click());
+    assert.deepEqual(requests[0].body, { label: 'alpha', position: 6 }, 'the client sends the position');
+    const expected = ['urgent', 'bug', 'feature', 'docs', 'question', 'alpha'];
+    assert.deepEqual(names(dialog), expected, 'last, whatever position the reply carries');
+    dialog.destroy();
+    dialog = await openDialog(this);
+    assert.deepEqual(names(dialog), expected, 'same place after reopening');
+  });
+
+  QUnit.test('not sortable: alphabetical after loading, adding and renaming, without reordering', async function (assert) {
+    const requests = editReplies(this, (reply, action) => { if (action === 'list') reply.meta.sortable = false; });
+    const dialog = await openDialog(this);
+    assert.deepEqual(names(dialog), ['bug', 'docs', 'feature', 'question', 'urgent'], 'the list is alphabetical');
+    assert.strictEqual(dialog.dlg.querySelectorAll('.cd-handle, [data-act="up"], [data-act="down"]').length, 0, 'no reorder controls');
+    dialog.elInput.value = 'Édition';
+    await write(dialog, () => dialog.elAdd.querySelector('button').click());
+    assert.deepEqual(requests[0].body, { label: 'Édition' }, 'no position is sent');
+    assert.deepEqual(names(dialog), ['bug', 'docs', 'Édition', 'feature', 'question', 'urgent'], 'the new item is in place, ignoring case and accents');
+    rowNamed(dialog, 'bug').querySelector('[data-act="edit"]').click();
+    dialog.dlg.querySelector('.cd-edit').value = 'ticket';
+    await write(dialog, () => dialog.dlg.querySelector('[data-act="save"]').click());
+    assert.deepEqual(names(dialog), ['docs', 'Édition', 'feature', 'question', 'ticket', 'urgent'], 'a renamed item moves');
+  });
+
+  QUnit.test('the complete row in an insert or update reply is shown', async function (assert) {
+    editReplies(this, (reply, action) => {
+      if (action === 'insert') Object.assign(reply.row, { used: 41, sort_order: 6 });
+      if (action === 'update') Object.assign(reply.row, { used: 42, css: 'blue' });
+    });
+    const dialog = await openDialog(this);
+    dialog.elInput.value = 'fresh';
+    await write(dialog, () => dialog.elAdd.querySelector('button').click());
+    rowNamed(dialog, 'fresh').querySelector('.cd-name').click();
+    assert.ok(dialog.elDetails.textContent.includes('Used by: 41'), 'insert merges the stored values');
+    await write(dialog, () => change(this.win, rowNamed(dialog, 'fresh').querySelector('[data-field="active"]'), false));
+    assert.ok(dialog.elDetails.textContent.includes('Used by: 42'), 'update merges them too');
+    assert.strictEqual(rowNamed(dialog, 'fresh').querySelector('[data-field="css"]').value, 'blue', 'also fields that were not sent');
   });
 
   QUnit.test('blocks meta.reservedNames client-side and safely handles missing or empty values', async function (assert) {

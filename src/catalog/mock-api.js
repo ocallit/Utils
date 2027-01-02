@@ -25,7 +25,7 @@
         // A catalog with extra fields: active (editable, filterable), css (dropdown), icon (picker), since + used (read-only).
         'api/catalog': {
             meta: {
-                idField: 'catalog_id', nameField: 'label', listKey: 'catalog', itemLabel: 'entry', itemLabelPlural: 'entries', title: 'Catalog', maxLength: 32,
+                idField: 'catalog_id', nameField: 'label', itemLabel: 'entry', itemLabelPlural: 'entries', title: 'Catalog', maxLength: 32,
                 fields: [
                     { key: 'active', type: 'bool', label: 'Active', editable: true, filter: true },
                     { key: 'css', type: 'select', label: 'Style', editable: true, options: STYLES },
@@ -44,9 +44,9 @@
                 { id: 5, name: 'question', x: { active: 'Yes', css: '',      icon: 'star', since: '2026-03-02T11:00:00Z', used: 0 } }
             ]
         },
-        // A plain catalog: id + name only, no meta.fields at all.
+        // A plain catalog: id + name only, no meta.fields at all, always alphabetical.
         'api/category': {
-            meta: { idField: 'category_id', nameField: 'category', listKey: 'category', itemLabel: 'category', itemLabelPlural: 'categories', title: 'Categories', maxLength: 50 },
+            meta: { idField: 'category_id', nameField: 'category', itemLabel: 'category', itemLabelPlural: 'categories', title: 'Categories', maxLength: 50, sortable: false },
             userCanWrite: false, nextId: 4, newValues: () => ({}),
             rows: [{ id: 1, name: 'Hardware', x: {} }, { id: 2, name: 'Software', x: {} }, { id: 3, name: 'Services', x: {} }]
         }
@@ -55,8 +55,9 @@
     const realFetch = window.fetch.bind(window);
 
     function handle(cat, action, body) {
-        const { idField, nameField, listKey, fields = [] } = cat.meta;
+        const { idField, nameField, fields = [] } = cat.meta;
         const { rows } = cat;
+        const fullRow = r => ({ [idField]: r.id, [nameField]: r.name, ...r.x });   // SELECT *
         const yes = extra => ({ result: true, ...extra });
         const no = message => ({ result: false, message });
         const fold = name => name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -64,7 +65,7 @@
 
         if (action === 'list') {
             const permission = body.mode === 'R/W' && cat.userCanWrite ? 'R/W' : 'R/O';   // page intent AND user right
-            return { permission, meta: cat.meta, [listKey]: rows.map(r => ({ [idField]: r.id, [nameField]: r.name, ...r.x })) };
+            return { permission, meta: cat.meta, rows: rows.map(fullRow) };
         }
         if (!cat.userCanWrite) return no('You do not have permission to modify this list.');
 
@@ -77,8 +78,8 @@
                 if (dup(name, null)) return no(`“${name}” already exists.`);
                 const id = cat.nextId++;
                 const row = { id, name, x: cat.newValues() };
-                rows.push(row);
-                return yes({ id, row: { ...row.x } });                        // id + the server's defaults
+                rows.splice(Number.isInteger(body.position) ? body.position - 1 : rows.length, 0, row);   // the client chooses the position
+                return yes({ id, row: fullRow(row) });
             }
             case 'update': {
                 const row = rows.find(r => r.id === body[idField]);
@@ -96,7 +97,7 @@
                     if (f.type === 'bool' && !['Yes', 'No'].includes(body[f.key])) return no(`Invalid ${f.label.toLowerCase()}.`);
                     row.x[f.key] = body[f.key];
                 }
-                return yes();
+                return yes({ row: fullRow(row) });
             }
             case 'delete': {
                 const i = rows.findIndex(r => r.id === body[idField]);

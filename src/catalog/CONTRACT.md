@@ -90,7 +90,7 @@ After a refusal the dialog is **not** modified; the user reopens it to resync.
   "permission": "R/W",                  // effective: "R/W" only if the page asked R/W AND the user may write.
                                         // Anything other than exactly "R/W" is treated as read-only.
   "meta": { /* section 4: the schema, owned by the server */ },
-  "catalog": [                            // key = meta.listKey; rows in display order
+  "rows": [                             // in display order (not sortable: the client sorts by name)
     { "catalog_id": 7, "label": "urgent", "active": "Yes", "css": "red",
       "since": "2025-11-03T09:12:00Z", "used": 12 }
   ]
@@ -98,7 +98,7 @@ After a refusal the dialog is **not** modified; the user reopens it to resync.
 ```
 
 The dialog calls `list` **once per open** (and re-reads meta and permission each time). Never after a write.
-If `meta`, one of its three required keys, or the list array is missing the user sees *"The entries list could not be loaded (unexpected reply)."*
+If `meta`, one of its two required keys, or the `rows` array is missing the user sees *"The entries list could not be loaded (unexpected reply)."*
 
 ---
 
@@ -108,11 +108,11 @@ If `meta`, one of its three required keys, or the list array is missing the user
 |---|---|---|---|
 | `idField` | **yes** | | Name of the id column in rows and requests, e.g. `catalog_id` |
 | `nameField` | **yes** | | Name of the name column, e.g. `label` |
-| `listKey` | **yes** | | Key holding the array in the list reply, e.g. `catalog` |
 | `itemLabel` | no | `item` | Singular noun for texts ("New entry", "Search entries…") |
 | `itemLabelPlural` | no | `itemLabel + "s"` | Plural noun ("categories") |
 | `title` | no | `Catalog` | Dialog title |
 | `maxLength` | no | `32` | Max name length (add and rename inputs) |
+| `sortable` | no | `true` | `false` = no order of its own: always alphabetical, no reordering |
 | `fields` | no | `[]` | Extra per-row fields, see section 5 |
 
 Each reply **fully replaces** the previous meta (a field the server stops sending disappears).
@@ -136,13 +136,14 @@ How each combination behaves:
 
 | Declared as | In the dialog |
 |---|---|
-| `bool`, `editable:true` | Checkbox in the row (the usual `active` flag). Accepts `"Yes"` / `"No"` or JSON booleans and sends changes in the same representation. |
+| `bool`, `editable:true` | Checkbox in the row (the usual `active` flag). `"Yes"` / `"No"` as in the database enum, in both directions; only `"Yes"` is checked. |
 | `select`, `editable:true` | Dropdown in the row; the selected option's `icon` shows before the name |
 | anything else (`since`, `count`, `used`, `created_by`, …) | **Read-only**: shown in the status bar when the row is hovered or selected, e.g. `bug · Registered: Dec 19, 2025 · Used by: 7` |
 
 Rules:
 - Entries with an invalid `key`, unknown `type`, or a `select` without `options` are ignored.
 - Because field keys are exposed on rows as HTML `data-<key>` attributes (which HTML treats in lowercase), keys must be lowercase—consistent `snake_case` (e.g., `created_by`, `used_count`, `_source`, `count_2`) keeps JSON keys, database columns, and CSS attribute selectors matching cleanly. Uppercase letters (`createdBy`) and hyphens (`created-by`) are rejected.
+- A declared field missing from a row, or a row value not declared here, is ignored without error.
 - The status bar for details appears only if the catalog has at least one read-only field; otherwise it is hidden.
 - A row selects on click, or when anything in it gets keyboard focus.
 - With a mouse, hovering a row previews its details in the status bar without selecting it; leaving the list shows the selected row again. Touch devices select by tapping.
@@ -164,14 +165,14 @@ All bodies are JSON. `[idField]` and `[nameField]` stand for the names given in 
 ### `insert`
 ```jsonc
 // request
-{ "label": "new name" }
+{ "label": "new name", "position": 6 }                   // position only if sortable: 1-based, always last
 // reply
 { "result": true, "id": 12,
-  "position": 4,                                         // optional, 1-based; default = last
-  "row": { "active": "Yes", "since": "2026-12-16T10:00:00Z", "used": 0 } }   // optional, server-controlled values
+  "row": { "catalog_id": 12, "label": "new name", "active": "Yes", "since": "2026-12-16", "sort_order": 6 } }   // the complete row (SELECT *)
 ```
 - `id` is **required**. Without it the dialog adds no row, shows *"Server error"* asking the user to refresh, and emits `catalogerror`.
-- New items are created **active** by the server; the client never sends `active` on insert. Return the defaults in `row`.
+- New items are created **active** by the server; the client never sends `active` on insert.
+- The client places the new item: last if sortable, else alphabetically. Store `position` as its place in the list (details in `api.md`).
 
 ### `update` – only what changed
 ```jsonc
@@ -180,7 +181,7 @@ All bodies are JSON. `[idField]` and `[nameField]` stand for the names given in 
 { "catalog_id": 7, "css": "blue" }           // dropdown
 { "catalog_id": 7, "icon": "fire" }          // icon picker; "" = no icon
 // reply
-{ "result": true }                       // row optional: server-controlled values to merge
+{ "result": true, "row": { "catalog_id": 7, "label": "renamed", "active": "Yes", "css": "red" /* … */ } }   // the complete row
 ```
 
 ### `delete`
@@ -194,10 +195,10 @@ The user confirms in a dialog first. Typical refusal: `"“bug” is used by 7 r
 { "order": [ { "catalog_id": 7, "position": 1 }, { "catalog_id": 3, "position": 2 } ] }
 ```
 - Sent for ▲▼ and drag-and-drop; always lists **every** row, positions 1-based.
-- Not available (not sent) when `data-reorder="off"`, when the dialog is read-only, or while a search/filter is active.
+- Not available (not sent) when `meta.sortable` is `false`, when `data-reorder="off"`, when the dialog is read-only, or while a search/filter is active.
 
 ### `row` merge
-Any successful reply may carry `row: { key: value, … }`; those values are merged into the row (that is how `since` and defaults arrive without a reload). If `row` includes `[nameField]`, the dialog shows that name, so the server can return it as stored (trimmed, normalized…).
+`insert` and `update` replies carry `row`, the complete table row (`SELECT *`); it is merged into the row shown (that is how `since` and defaults arrive without a reload). The dialog shows its `[nameField]`, so the name appears as stored (trimmed, normalized…).
 
 ---
 
@@ -220,7 +221,7 @@ Client (courtesy only, saves a round-trip): empty name; duplicate name (case- an
 | Area | Behavior |
 |---|---|
 | Layout | Search (and optional filter) on top · list · details bar · pinned *+ New entry* strip · Close |
-| Add | Type, Enter or Add. The new row appears in place (last, or at `position`), is scrolled into view, and the input keeps focus. |
+| Add | Type, Enter or Add. The new row appears in place (last, or alphabetically if not sortable), is scrolled into view, and the input keeps focus. |
 | Rename | ✎ button or double-click the name; Enter saves, Esc cancels |
 | Icon | The icon button in the row opens a grid next to it; click or arrows + Enter chooses, **No icon** removes it, Esc or a click outside cancels |
 | Delete | 🗑 with a confirmation; refusals come from the server |

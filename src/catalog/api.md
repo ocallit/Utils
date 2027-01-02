@@ -56,11 +56,11 @@ Called when the dialog opens and when the user clicks the **Refresh (`↻`)** bu
   "meta": {
     "idField": "catalog_id",          // REQUIRED (non-empty string): primary key column name in rows & write payloads
     "nameField": "label",             // REQUIRED (non-empty string): display name column name in rows & write payloads
-    "listKey": "catalog",             // REQUIRED (non-empty string): top-level property holding the rows array
     "itemLabel": "entry",             // OPTIONAL (string, default "item"): singular noun for UI copy
     "itemLabelPlural": "entries",     // OPTIONAL (string, default itemLabel + "s"): plural noun for UI copy
     "title": "Catalog",               // OPTIONAL (string, default "Catalog"): dialog heading
     "maxLength": 32,                  // OPTIONAL (number, default 32): max characters in add & rename inputs
+    "sortable": true,                 // OPTIONAL (boolean, default true): false = no order of its own: always alphabetical, no reordering
     "reservedNames": ["admin"],       // OPTIONAL (string[], default []): case/accent-insensitive names blocked early on add/rename (may be omitted or empty; server stays authoritative)
 
     // OPTIONAL (array, default []): extra per-row fields beyond id and name.
@@ -99,7 +99,7 @@ Called when the dialog opens and when the user clicks the **Refresh (`↻`)** bu
       {
         "key": "since",               // Read-only (no editable:true) => shown in bottom status bar
         "type": "date",
-        "label": "Registered"         // If omitted from meta.fields, rows containing `since` still display as "Since: <date>" by default
+        "label": "Registered"
       },
       {
         "key": "updated_at",
@@ -119,12 +119,12 @@ Called when the dialog opens and when the user clicks the **Refresh (`↻`)** bu
     ]
   },
 
-  // REQUIRED: Array keyed by `meta.listKey`, returned in display order.
-  "catalog": [
+  // REQUIRED: the rows, always in "rows", in display order (when meta.sortable is false the client sorts them by name).
+  "rows": [
     {
       "catalog_id": 1,                        // [meta.idField]: number | string
       "label": "urgent",                      // [meta.nameField]: string
-      "active": "Yes",                        // bool: "Yes" | "No" OR true | false
+      "active": "Yes",                        // bool: "Yes" | "No"
       "css": "red",                           // select: string | number matching an option value (or space-separated CSS classes)
       "since": "2025-11-03",                  // date: ISO 8601 ("YYYY-MM-DD" or full timestamp)
       "updated_at": "2025-11-03T09:12:00Z",   // datetime: ISO 8601 timestamp
@@ -142,26 +142,27 @@ Called when the dialog opens and when the user clicks the **Refresh (`↻`)** bu
 | **Key syntax** | Must match `^[a-z_][a-z0-9_]*$` (lowercase `snake_case`). Invalid keys, unknown `type` values, or `select` fields without an `options` array are ignored. |
 | **Row controls (`inRow`)** | Only `bool` and `select` with `"editable": true` render inline inside each row in `R/W`. In `R/O` there are no controls: `active` shows an `Inactive` label only when inactive, other bools show their `label` only when on, and selects move to the status bar (except `css`, already visible on the name). |
 | **Status bar (details)** | Every other valid field (`text`, `date`, `datetime`, `number`, and non-editable `bool`/`select`) renders in the bottom `<p class="cd-details">` status bar when a row is hovered with a mouse or selected (`<name> · <label>: <value> · ...`). Empty/`null`/`undefined` values are skipped. |
-| **Default `since` field** | If rows contain a non-empty `since` property and `meta.fields` does not declare `since`, the widget automatically displays it in the status bar as `Since: <locale date>` (`type: "date"`). Declare `{ "key": "since", "type": "date" \| "datetime", "label": "..." }` in `meta.fields` to customize its label or type. |
+| **Missing or extra values** | Never an error. A declared field missing from a row is ignored for that row: no control, label or status-bar text, no `cd-inactive`, and the toolbar filter does not hide it. Row values not declared in `meta.fields` (e.g. `sort_order` from a `SELECT *`) are not shown or sent back. |
+| **Order** | `meta.sortable` `true` or omitted: rows keep the server's order, new items go last. `false`: the client shows rows alphabetically (ignoring case and accents), also after adding or renaming, and offers no reordering. |
 | **Row `data-<key>` hooks** | Every non-null declared field value is set on `<li class="cd-row">` as a lowercase `data-<key>` attribute (e.g., `data-active="No"`, `data-css="red"`, `data-created_by="Alice"`). |
 | **Name wrapper** | The icon (if any) and the name are wrapped in one `<span class="cd-entry" data-cd-entry="7">` whose value is the entry's id; target it from code with `[data-cd-entry]` or `[data-cd-entry="7"]`. |
 | **Special key: `css`** | When `meta.fields` declares `key: "css"`, its value (one or more space-separated CSS class names, skipping `cd`/`cd-*`) is applied directly onto `<span class="cd-name">` in both `R/O` and `R/W` modes. Styling those classes is the responsibility of the host page's CSS. |
 | **Special key: `icon`** | When `meta.fields` declares `key: "icon"` it is the **only** source of the icon before the name (icons of other selects then show only in their dropdowns), and it never appears in the status bar. `type: "select"`: the row's value picks the option and the option's `icon` is shown; with `"editable": true` editors get a button that opens a grid with the options plus **No icon**, which sends `"icon": ""`. `type: "text"`: the value itself is shown as plain text (e.g. an emoji), read-only. Empty, `null` or unknown values show no icon. Several rows may have the same icon. |
 | **Icon HTML** | The `icon` of this field's options may be text, emoji or HTML. Kept tags: `i`, `span`, `img`, `svg` and its shapes, `use`. Kept attributes: `class`, `src`/`href` (http/https only), sizes, SVG drawing attributes and the inline `color`. Everything else (scripts, `on*` handlers, other tags or styles) is removed. The host page loads the icon font's CSS. |
-| **Special key: `active`** | Rows whose `active` is off (`"No"`, `false` or missing) get the class `cd-inactive` on `<li class="cd-row">` and are automatically rendered italic and muted (`opacity: .65`). |
+| **Special key: `active`** | Rows whose `active` is present but not `"Yes"` get the class `cd-inactive` on `<li class="cd-row">` and are automatically rendered italic and muted (`opacity: .65`). |
 | **Toolbar filter** | The first `bool` field with `"filter": true` adds an `All` / `<label>` / `Not <label>` dropdown next to Search. Editors (`R/W`) start on `All`; viewers (`R/O`) start on `<label>` (`"yes"`). Refresh keeps the user's choice. |
 | **Reserved names** | `meta.reservedNames` may be omitted, `null`, or `[]`. Non-empty strings are folded (accent- and case-insensitive) so adding or renaming to a reserved name shows `“<name>” is a reserved name.` without sending a request. The server remains authoritative. |
 
 ### Value Formatting Rules (Status Bar & Controls)
 
-- **`bool`**: Accepts `"Yes"`/`"No"` or JSON `true`/`false`. Updates send back the **same representation** the row currently holds (`"Yes"`/`"No"` stays `"Yes"`/`"No"`; booleans stay booleans). Displays as `Yes` / `No` in the status bar.
+- **`bool`**: A Yes/No checkbox holding the database enum: `"Yes"` or `"No"`, in both directions. Only exactly `"Yes"` is on. JSON `true`/`false` are not part of the API. Displays as `Yes` / `No` in the status bar.
 - **`select`**: Displays the matching option's `label`. If a row holds a value not present in `options`, the dropdown shows a disabled `"—"` option.
 - **`date`**: ISO 8601 formatted in the user's locale (`dateStyle: "medium"`). Plain `YYYY-MM-DD` dates are formatted in `UTC` so calendar dates do not shift by timezone.
 - **`datetime`**: ISO 8601 formatted in the user's locale (`dateStyle: "medium"`, `timeStyle: "short"`).
 - **`number`**: Formatted with `,` thousands separators and `.` decimal point regardless of locale. Exact decimals retain trailing zeros; send integers larger than $2^{53}-1$ or exact decimals as strings. Values in scientific notation (e.g., `1e-7`, `"0.05e1"`, `"6.02e23"`) are displayed verbatim as strings.
 - **`text`**: Rendered verbatim via `textContent` (never parsed as HTML).
 
-### Minimal `list` Response Example (Plain Catalog with Default `since`)
+### Minimal `list` Response Example (Plain Alphabetical Catalog)
 
 ```json
 {
@@ -169,15 +170,15 @@ Called when the dialog opens and when the user clicks the **Refresh (`↻`)** bu
   "meta": {
     "idField": "category_id",
     "nameField": "category",
-    "listKey": "category",
     "itemLabel": "category",
     "itemLabelPlural": "categories",
     "title": "Categories",
-    "maxLength": 50
+    "maxLength": 50,
+    "sortable": false
   },
-  "category": [
-    { "category_id": 1, "category": "Hardware", "since": "2026-01-10" },
-    { "category_id": 2, "category": "Software", "since": "2026-01-12" }
+  "rows": [
+    { "category_id": 1, "category": "Hardware" },
+    { "category_id": 2, "category": "Software" }
   ]
 }
 ```
@@ -193,7 +194,7 @@ All four write actions (`insert`, `update`, `delete`, `reorder`) return either a
 ```jsonc
 {
   "result": true
-  // Action-specific optional/required fields below (e.g. `id`, `position`, `row`)
+  // Action-specific optional/required fields below (e.g. `id`, `row`)
 }
 ```
 
@@ -211,23 +212,26 @@ All four write actions (`insert`, `update`, `delete`, `reorder`) return either a
 - `message` (optional string): displayed verbatim in the alert dialog. If omitted or empty, the widget displays `"The server refused this action."`.
 - On refusal, the widget **does not** modify local state (any changed inline control reverts to its previous value) and emits `catalogerror` on `document`.
 
-### Optional `row` Merge (on `insert` and `update`)
+### Complete `row` (on `insert` and `update`)
 
-Any accepted `insert` or `update` response may include a `"row"` object:
+Accepted `insert` and `update` responses carry `"row"`: the complete table row as stored (`SELECT *`), including the id, the name and every `meta.fields` value:
 
 ```json
 {
   "result": true,
   "row": {
+    "catalog_id": 7,
+    "label": "renamed",
     "active": "Yes",
     "css": "",
     "since": "2026-12-19",
-    "used": 0
+    "used": 0,
+    "sort_order": 3
   }
 }
 ```
 
-All properties inside `row` are merged into the item and repainted immediately without reloading the full list. If `row` includes `[meta.nameField]` (non-empty string), it replaces the displayed name, so the server can return the name as stored. `[meta.idField]` is ignored.
+It is merged into the item and repainted immediately without reloading the full list. `[meta.nameField]` replaces the displayed name, so the user sees it as stored. `[meta.idField]` never changes the item's id. Missing or extra columns are ignored as in `list`.
 
 ---
 
@@ -241,11 +245,13 @@ Creates a new item. The client never sends defaults like `active`, `css`, or `si
 
 ```json
 {
-  "label": "priority"
+  "label": "priority",
+  "position": 6
 }
 ```
 
-- Key is `[meta.nameField]`; value is trimmed and non-empty.
+- `[meta.nameField]`: trimmed and non-empty.
+- `position` (only when the catalog is sortable): the 1-based place the client gave the new item, always last. It is a place in the list, as in `reorder`, not a raw column value: if existing rows are not numbered 1..n yet (e.g. `sort_order` still at its default `9000`), number them first, or the new item comes before them after a reload.
 
 ### Response (Accepted)
 
@@ -254,15 +260,19 @@ Creates a new item. The client never sends defaults like `active`, `css`, or `si
   "result": true,
   "id": 12,                                // REQUIRED (number | string): new primary key.
                                            // If missing, null or empty, the widget reports a server error and adds no row.
-  "position": 4,                           // OPTIONAL (1-based integer): insert index; clamped to [1, count+1]. Default: last.
-  "row": {                                 // OPTIONAL (object): server-assigned default/computed fields to merge
+  "row": {                                 // REQUIRED (object): the complete row as stored
+    "catalog_id": 12,
+    "label": "priority",
     "active": "Yes",
     "css": "",
     "since": "2026-12-19",
-    "used": 0
+    "used": 0,
+    "sort_order": 6
   }
 }
 ```
+
+The client places the new item itself: last if sortable, else alphabetically. A `position` in the response is ignored.
 
 ### Response (Refused)
 
@@ -287,7 +297,7 @@ Updates a single property of one row (rename, boolean checkbox toggle, or select
 // Rename:
 { "catalog_id": 7, "label": "renamed" }
 
-// Toggle a bool field (uses the row's current representation: "Yes"/"No" or true/false):
+// Toggle a bool field (always "Yes" or "No"):
 { "catalog_id": 7, "active": "No" }
 
 // Change a select field:
@@ -302,8 +312,14 @@ Updates a single property of one row (rename, boolean checkbox toggle, or select
 ```jsonc
 {
   "result": true,
-  "row": {                                 // OPTIONAL: server-controlled/recomputed fields to merge into this row
-    "updated_at": "2026-12-19T17:45:00Z"
+  "row": {                                 // REQUIRED (object): the complete row as stored
+    "catalog_id": 7,
+    "label": "renamed",
+    "active": "Yes",
+    "css": "red",
+    "since": "2025-11-03",
+    "used": 12,
+    "sort_order": 3
   }
 }
 ```
@@ -354,7 +370,7 @@ Deletes one item after the user confirms in the confirmation dialog.
 
 ## 7. Action: `reorder`
 
-Persists a new full display order after drag-and-drop (via handle), `▲`/`▼` buttons, or `Alt+↑`/`Alt+↓`. Never sent when `reorder: false`, in `R/O` mode, or while any search/filter is active.
+Persists a new full display order after drag-and-drop (via handle), `▲`/`▼` buttons, or `Alt+↑`/`Alt+↓`. Never sent when `meta.sortable` is `false`, when `reorder: false`, in `R/O` mode, or while any search/filter is active.
 
 ### Request
 
@@ -396,7 +412,7 @@ Persists a new full display order after drag-and-drop (via handle), `▲`/`▼` 
 
 | Condition | Widget Behavior | DOM Event on `document` |
 |---|---|---|
-| `list` fails on `open()` (network, timeout, non-2xx, bad JSON, missing `meta`/`listKey` array) | Logs via `console.error`, shows `"Connection error"` dialog if still open, then destroys dialog. | *(none)* |
+| `list` fails on `open()` (network, timeout, non-2xx, bad JSON, missing `meta`/`rows` array) | Logs via `console.error`, shows `"Connection error"` dialog if still open, then destroys dialog. | *(none)* |
 | `list` fails on `refresh()` | Logs via `console.error`, shows `"Connection error"` dialog, keeps dialog open with previous data, refocuses Refresh button. | *(none)* |
 | Write accepted (`result: true` or `true`) | Applies local change (`paintRow` / remove), calls `options.onChange(action)`. | `catalogchange` `{ api, action }` |
 | Write refused (`result: false`) | Does not mutate local state (reverts inline control), shows `"Not allowed"` dialog with `message`. | `catalogerror` `{ api, action, message }` |
@@ -408,7 +424,7 @@ Persists a new full display order after drag-and-drop (via handle), `▲`/`▼` 
 ## 9. Server Security Checklist
 
 1. **Authorize every write** from the authenticated session (and any device/governance rules); treat request `mode` as UI intent only.
-2. **Validate all inputs** server-side: non-empty name, `maxLength`, accent/case-insensitive uniqueness, reserved words, allowed `select` option values, allowed `bool` values, foreign-key usage checks before `delete`, and full ID-set equality on `reorder`.
+2. **Validate all inputs** server-side: non-empty name, `maxLength`, accent/case-insensitive uniqueness, reserved words, allowed `select` option values, `bool` values exactly `"Yes"` or `"No"`, foreign-key usage checks before `delete`, and full ID-set equality on `reorder`.
 3. **Hard-code table and column names** per endpoint; ignore unknown request keys; use prepared statements.
 4. **Enforce CSRF protection** for cookie-authenticated POST endpoints (`SameSite` cookies + `Origin`/`Referer` check or CSRF token).
 5. **Return plain data only** (no HTML escaping needed—the widget renders all text via `textContent`). The only HTML accepted is the `icon` of the `icon` field's options; take it from server code, never from user input.
