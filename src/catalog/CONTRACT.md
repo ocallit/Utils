@@ -59,7 +59,7 @@ The script exposes a single global, `CatalogDialog`. All CSS is scoped to `.cd` 
 
 - `request()` rejects on a network error, a list timeout, a non-2xx HTTP response (`Error: HTTP <status>`), or invalid JSON (`SyntaxError`). `load()` also throws `Error: unexpected reply` when required metadata or the list array is missing.
 - `open()` catches list and rendering failures, logs the original error with `console.error()`, and shows a message if the dialog is still open. A late failure after close is logged without reopening the dialog.
-- `execute()` catches write request and response errors, logs the original error with `console.error()`, emits `catalogerror`, and shows a message if the dialog is still open. If an accepted insert has no `id`, the fallback reload catches and logs its own failures.
+- `execute()` catches write request and response errors, logs the original error with `console.error()`, emits `catalogerror`, and shows a message if the dialog is still open. An accepted insert without an `id` is a server error: it is logged and handled the same way.
 - A server refusal (`result: false`) is a normal response, not a thrown exception: it emits `catalogerror` and shows the server message while open, but is not logged as a caught exception.
 - Errors outside these handlers, such as a failure to open the native dialog, an exception while applying a successful write, or an exception in the page's `onChange` callback, are not caught by the widget and may appear as unhandled errors. Code calling `open()` directly can handle a rejected promise with `.catch(...)`; the page is responsible for handling errors in its own callback.
 
@@ -70,7 +70,7 @@ The script exposes a single global, `CatalogDialog`. All CSS is scoped to `.cd` 
 { "result": false, "message": "why not" }            // nothing done; message is shown to the user
 ```
 
-A bare `true` is also accepted as success. A refusal without `message` shows *"The server refused this action."*
+A bare `true` is also accepted as success, except on `insert`, which must return the new `id`. A refusal without `message` shows *"The server refused this action."*
 After a refusal the dialog is **not** modified; the user reopens it to resync.
 
 ---
@@ -148,8 +148,8 @@ Rules:
 - Dates: ISO 8601 from the server, shown in the user's locale. A plain `YYYY-MM-DD` is treated as a calendar date (no timezone shift). Numbers display with commas for thousands and a period for decimals, regardless of locale. Integer representations have no decimal point; decimal strings retain their digits and trailing zeros; values in scientific notation (e.g., `1e-7`, `6.02e23`) are displayed as-is as strings. Numeric values remain numbers and numeric strings remain strings in the row data. Send exact or large values as strings, since JSON numbers may lose precision in JavaScript before display. Missing/empty values are skipped.
 - Every field value is also set on the row as a lowercase `data-<key>` attribute (e.g. `li[data-active="No"]`, `li[data-css="red"]`, `li[data-created_by="Alice"]`) so you can style rows by value. Inactive rows are already muted/italic.
 - If a catalog defines a `css` field, its value (one or more space-separated CSS class names, excluding `cd`/`cd-*`) is applied directly to the item's `<span class="cd-name">` in both R/O and R/W modes so each item renders in its own class inside the dialog; the host page's CSS is responsible for styling those classes (e.g., `background-color`, `color`, padding).
-- View-only dialog: editable fields are shown as **disabled** controls.
-- With a `filter:true` field: editors start on **All**, viewers (R/O) start on the first state (**Active**).
+- View-only dialog: no controls in the rows. `active` shows an **Inactive** label only on inactive rows; any other editable `bool` shows its `label` only when on. An editable `select` moves to the status bar, except `css`, which the name already shows.
+- With a `filter:true` field: editors start on **All**, viewers (R/O) start on the first state (**Active**). Refresh keeps the user's choice.
 - A select value that is not among its `options` shows a disabled "—".
 
 ---
@@ -167,7 +167,7 @@ All bodies are JSON. `[idField]` and `[nameField]` stand for the names given in 
   "position": 4,                                         // optional, 1-based; default = last
   "row": { "active": "Yes", "since": "2026-12-16T10:00:00Z", "used": 0 } }   // optional, server-controlled values
 ```
-- `id` is **required**. Without it the dialog does one fallback reload.
+- `id` is **required**. Without it the dialog adds no row, shows *"Server error"* asking the user to refresh, and emits `catalogerror`.
 - New items are created **active** by the server; the client never sends `active` on insert. Return the defaults in `row`.
 
 ### `update` – only what changed
@@ -193,7 +193,7 @@ The user confirms in a dialog first. Typical refusal: `"“bug” is used by 7 r
 - Not available (not sent) when `data-reorder="off"`, when the dialog is read-only, or while a search/filter is active.
 
 ### `row` merge
-Any successful reply may carry `row: { key: value, … }`; those values are merged into the row (that is how `since` and defaults arrive without a reload).
+Any successful reply may carry `row: { key: value, … }`; those values are merged into the row (that is how `since` and defaults arrive without a reload). If `row` includes `[nameField]`, the dialog shows that name, so the server can return it as stored (trimmed, normalized…).
 
 ---
 

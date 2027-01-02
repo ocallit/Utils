@@ -272,32 +272,40 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     assert.strictEqual(this.doc.querySelectorAll('dialog').length, 0, 'the error does not reopen a dialog');
   });
 
-  QUnit.test('a failed fallback reload after insert is logged', async function (assert) {
+  QUnit.test('an accepted insert without an id is reported as a server error', async function (assert) {
     const mockFetch = this.win.fetch;
-    let listCalls = 0;
+    const requests = [];
+    let bare = false;
     this.win.fetch = async (...args) => {
       const action = new URL(args[0], this.win.location.href).searchParams.get('action');
-      const response = await mockFetch(...args);
-      if (action === 'list' && ++listCalls === 2) return new this.win.Response('', { status: 500 });
-      if (action === 'insert') {
-        const reply = await response.json();
-        delete reply.id;
-        return new this.win.Response(JSON.stringify(reply), { status: 200 });
-      }
-      return response;
+      requests.push(action);
+      const reply = await (await mockFetch(...args)).json();
+      delete reply.id;
+      return new this.win.Response(JSON.stringify(action === 'insert' && bare ? true : reply), { status: 200 });
     };
-    let resolveLog;
-    const logged = new Promise(resolve => { resolveLog = resolve; });
-    this.win.console.error = (...args) => resolveLog(args);
+    const errors = [];
+    this.win.console.error = (...args) => errors.push(args);
+    let changes = 0;
+    this.doc.addEventListener('catalogchange', () => { changes++; });
     const dialog = await openDialog(this);
-    const changed = new Promise(resolve => this.doc.addEventListener('catalogchange', resolve, { once: true }));
-    dialog.elInput.value = 'Fallback test';
-    dialog.elAdd.querySelector('button').click();
-    const error = await logged;
-    assert.strictEqual(error[1].message, 'HTTP 500', 'fallback reload error is logged');
-    assert.ok(dialog.msgDlg.open, 'fallback reload failure is shown');
-    dialog.destroy();
-    await changed;
+    for (const name of ['No id', 'Bare true']) {
+      bare = name === 'Bare true';
+      const failed = new Promise(resolve => this.doc.addEventListener('catalogerror', resolve, { once: true }));
+      dialog.elInput.value = name;
+      dialog.elAdd.querySelector('button').click();
+      const event = await failed;
+      assert.ok(event.detail.message.includes('did not return its id'), `${name}: the page is told why`);
+      await new Promise(resolve => this.win.setTimeout(resolve, 0));
+      assert.strictEqual(dialog.msgTitle.textContent, 'Server error', `${name}: the user sees a server error`);
+      assert.notOk(rowNamed(dialog, name), `${name}: no row is invented`);
+      dialog.msgOk.click();
+      await new Promise(resolve => this.win.setTimeout(resolve, 0));
+    }
+    assert.strictEqual(errors.length, 2, 'each one is logged');
+    assert.strictEqual(changes, 0, 'no success event is emitted');
+    assert.deepEqual(requests, ['list', 'insert', 'insert'], 'the list is not reloaded');
+    await dialog.refresh();
+    assert.ok(rowNamed(dialog, 'No id'), 'Refresh shows the item the server created');
   });
 
   QUnit.test('Escape does not close during a rename write, while the Close button does', async function (assert) {
@@ -387,12 +395,86 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     assert.deepEqual(names(viewer), ['urgent', 'bug', 'feature', 'question'], 'viewer initially sees active tags');
     assert.ok(viewer.elAdd.hidden, 'viewer cannot add items');
     assert.strictEqual(viewer.dlg.querySelectorAll('[data-act="edit"]').length, 0, 'viewer has no edit actions');
-    assert.ok(viewer.dlg.querySelector('[data-field="active"]').disabled, 'viewer cannot change fields');
+    assert.strictEqual(viewer.dlg.querySelectorAll('[data-field]').length, 0, 'viewer has no checkboxes or dropdowns');
+    assert.strictEqual(viewer.dlg.querySelectorAll('.cd-row .cd-badge').length, 0, 'active rows carry no label');
+    change(this.win, viewer.elFilter, '');
+    assert.strictEqual(rowNamed(viewer, 'docs').querySelector('.cd-badge').textContent, 'Inactive', 'inactive row is labeled');
+    assert.strictEqual(viewer.dlg.querySelectorAll('.cd-row .cd-badge').length, 1, 'only the inactive row is labeled');
     viewer.destroy();
 
     const categories = await openDialog(this, 'R/W', './api/category');
     assert.deepEqual(names(categories), ['Hardware', 'Software', 'Services'], 'loads a second catalog');
     assert.ok(categories.elAdd.hidden, 'server can restrict a requested editor to read-only');
+  });
+
+  QUnit.test('read-only rows label other bools when on and move selects to the status bar', async function (assert) {
+    const mockFetch = this.win.fetch;
+    this.win.fetch = async (...args) => {
+      const reply = await (await mockFetch(...args)).json();
+      reply.meta.fields.push(
+        { key: 'featured', type: 'bool', label: 'Featured', editable: true },
+        { key: 'priority', type: 'select', label: 'Priority', editable: true, options: [{ value: 'h', label: 'High' }] }
+      );
+      reply.tag.forEach((row, i) => { row.featured = i === 0; row.priority = 'h'; });
+      return new this.win.Response(JSON.stringify(reply), { status: 200 });
+    };
+    const viewer = await openDialog(this, 'R/O');
+    assert.strictEqual(rowNamed(viewer, 'urgent').querySelector('.cd-badge').textContent, 'Featured', 'bool that is on shows its label');
+    assert.notOk(rowNamed(viewer, 'bug').querySelector('.cd-badge'), 'bool that is off shows nothing');
+    rowNamed(viewer, 'urgent').querySelector('.cd-name').click();
+    assert.ok(viewer.elDetails.textContent.includes('Priority: High'), 'select value is in the status bar');
+    assert.notOk(viewer.elDetails.textContent.includes('Style'), 'css is not repeated in the status bar');
+    viewer.destroy();
+    const editor = await openDialog(this);
+    rowNamed(editor, 'urgent').querySelector('.cd-name').click();
+    assert.notOk(editor.elDetails.textContent.includes('Priority'), 'editor keeps the select in the row only');
+  });
+
+  QUnit.test('refresh keeps the chosen active filter', async function (assert) {
+    const viewer = await openDialog(this, 'R/O');
+    change(this.win, viewer.elFilter, '');
+    await viewer.refresh();
+    assert.strictEqual(viewer.elFilter.value, '', 'viewer stays on All');
+    assert.strictEqual(rows(viewer).length, 5, 'all rows are still shown');
+    viewer.destroy();
+    const editor = await openDialog(this);
+    change(this.win, editor.elFilter, 'no');
+    await editor.refresh();
+    assert.strictEqual(editor.elFilter.value, 'no', 'editor stays on Not active');
+    assert.deepEqual(names(editor), ['docs'], 'the filter is still applied');
+  });
+
+  QUnit.test('shows the name returned by the server after insert and rename', async function (assert) {
+    const mockFetch = this.win.fetch;
+    this.win.fetch = async (...args) => {
+      const reply = await (await mockFetch(...args)).json();
+      const sent = JSON.parse(args[1].body);
+      if (sent.tag) reply.row = { ...reply.row, tag_id: 999, tag: sent.tag.toUpperCase() };
+      return new this.win.Response(JSON.stringify(reply), { status: 200 });
+    };
+    const dialog = await openDialog(this);
+    dialog.elInput.value = 'fresh';
+    await write(dialog, () => dialog.elAdd.querySelector('button').click());
+    assert.ok(rowNamed(dialog, 'FRESH'), 'insert shows the stored name');
+    rowNamed(dialog, 'question').querySelector('[data-act="edit"]').click();
+    dialog.dlg.querySelector('.cd-edit').value = 'inquiry';
+    await write(dialog, () => dialog.dlg.querySelector('[data-act="save"]').click());
+    assert.ok(rowNamed(dialog, 'INQUIRY'), 'rename shows the stored name');
+    assert.strictEqual(rowNamed(dialog, 'INQUIRY').dataset.id, '5', 'the row keeps its id');
+    assert.notOk('tag' in dialog.items[4].f, 'the name is not kept among the extra fields');
+  });
+
+  QUnit.test('a catalog button inside a host form does not submit it', async function (assert) {
+    const form = this.doc.createElement('form');
+    const button = this.doc.createElement('button');
+    button.dataset.catalog = './api/tag';
+    form.append(button);
+    this.doc.body.append(form);
+    let submits = 0;
+    form.addEventListener('submit', e => { e.preventDefault(); submits++; });
+    const dialog = await openFromButton(this, button);
+    assert.ok(dialog.dlg.open, 'the dialog opens');
+    assert.strictEqual(submits, 0, 'the form is not submitted');
   });
 
   QUnit.test('searches and filters the list', async function (assert) {

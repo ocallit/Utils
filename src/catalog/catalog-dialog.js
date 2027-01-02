@@ -46,9 +46,9 @@
    *            any reply may add  row: { key: value, ... }  = server-controlled values to merge into that row
    *            (e.g. the `since` date, the default `active`)
    *            { result: false, message: 'why' }     -> nothing done, message shown to the user
-   *            (a bare `true` is also accepted as success)
+   *            (a bare `true` is also accepted as success, except on insert)
    *   After an accepted write NO list is sent back: the widget changes only that row.
-   *   insert  : the reply MUST carry the new `id`; the row is added LAST, or at `position` (1-based) if given.
+   *   insert  : the reply MUST carry the new `id` (without it the widget reports a server error); the row is added LAST, or at `position` (1-based) if given.
    *   update/delete/reorder: `{result:true}` is enough; the widget applies the change it just sent.
    *   The server checks the USER's permission on every write. `mode` is only the page's UI intent.
    * ===================================================================== */
@@ -139,9 +139,13 @@
 
     /* ================= pure deciders (no I/O) ================= */
 
-    /** Server reply -> { code, reason } */
-    static decideReply(reply) {
-      if (reply === true || (reply && reply.result === true)) return { code: 'OK', reason: '' };
+    /** Server reply -> { code, reason }. An accepted insert must carry the new id. */
+    static decideReply(reply, action) {
+      const hasId = Boolean(reply) && reply.id !== undefined && reply.id !== null && reply.id !== '';
+      if (reply === true || (reply && reply.result === true)) {
+        return action !== 'insert' || hasId ? { code: 'OK', reason: '' }
+            : { code: 'NO_ID', reason: 'The server accepted the new item but did not return its id. Refresh the list before retrying.' };
+      }
       const reason = (reply && typeof reply.message === 'string' && reply.message) || 'The server refused this action.';
       return { code: 'DENIED', reason };
     }
@@ -205,9 +209,12 @@
           (!q || CatalogDialog.fold(it.name).includes(q)) && (!f || !want || CatalogDialog.boolValue(it.f[f.key]) === (want === 'yes')));
     }
 
-    /** Server-controlled values from a reply (since, defaults...) are merged into the row. */
+    /** Server-controlled values from a reply (since, defaults, the name as stored...) are merged into the row. */
     mergeRow(item, reply) {
-      if (reply && reply.row && typeof reply.row === 'object') Object.assign(item.f, reply.row);
+      if (!reply || !reply.row || typeof reply.row !== 'object') return;
+      const { [this.meta.idField]: id, [this.meta.nameField]: name, ...f } = reply.row;   // same split as load(); the id never changes
+      if (typeof name === 'string' && name !== '') item.name = name;
+      Object.assign(item.f, f);
     }
 
     /** Payload builders = the only place that knows the wire field names. */
@@ -544,7 +551,8 @@
         return { id, name: String(name), f };
       });
       this.canWrite = reply.permission === 'R/W';                       // anything else => read only
-      this.boolFilter = this.filterFieldOf() && !this.canWrite ? 'yes' : '';   // viewers see active items first, editors see all
+      if (!this.filterFieldOf()) this.boolFilter = '';
+      else if (!this.loaded) this.boolFilter = this.canWrite ? '' : 'yes';   // first load: viewers see active items first, editors see all; later loads keep the user's choice
       this.applyMeta();
       this.loaded = true;
       this.syncLocks();
@@ -560,9 +568,10 @@
       let problem = null;                                                // { title, text } to show once idle
       try {
         const res = await this.request(action, body);
-        const verdict = CatalogDialog.decideReply(res);
+        const verdict = CatalogDialog.decideReply(res, action);
         if (verdict.code === 'OK') reply = res === true ? {} : res;
-        else problem = { title: 'Not allowed', text: verdict.reason };
+        else problem = { title: verdict.code === 'NO_ID' ? 'Server error' : 'Not allowed', text: verdict.reason };
+        if (verdict.code === 'NO_ID') console.error('CatalogDialog: the insert reply has no id', res);
       } catch (err) {
         console.error(`CatalogDialog: ${action} request failed`, err);
         problem = { title: 'Connection error', text: `The write result is unknown (${err.message}). Refresh the list before retrying.` };
@@ -610,16 +619,7 @@
       const name = this.elInput.value.trim();
       const verdict = this.decideName(name);
       if (verdict.code !== 'OK') { await this.notify(verdict.reason, 'Cannot add'); return this.elInput.focus(); }
-      const done = await this.execute('insert', this.payload('insert', { name }), async reply => {
-        if (reply.id === undefined || reply.id === null) {              // no id => cannot paint a usable row: one fallback reload
-          try { await this.load(); if (this.active) this.render(); }
-          catch (err) {
-            console.error('CatalogDialog: failed to refresh the list after insert', err);
-            const message = err.name === 'TimeoutError' ? 'request timed out' : err.message;
-            if (this.active) await this.notify(`Done, but the list could not be refreshed (${message}). Please reopen this dialog.`, 'Connection error');
-          }
-          return;
-        }
+      const done = await this.execute('insert', this.payload('insert', { name }), reply => {
         const item = { id: reply.id, name, f: {} };
         this.mergeRow(item, reply);                                      // server defaults: active, since...
         const at = Number.isInteger(reply.position) ? Math.min(Math.max(reply.position - 1, 0), this.items.length) : this.items.length;
@@ -782,9 +782,10 @@
       for (const r of rows) r.tabIndex = r === active && r.dataset.id !== this.editingId ? 0 : -1;
     }
 
-    /** Status-bar fields: all read-only meta.fields, plus `since` by default whenever rows carry it. */
+    /** Status-bar fields: all read-only meta.fields, plus `since` by default whenever rows carry it.
+     *  Viewers have no dropdowns in the row, so their selects go here too (not `css`: the name already shows it). */
     detailFields() {
-      const info = this.fields.filter(f => !f.inRow);
+      const info = this.fields.filter(f => !f.inRow || (!this.canWrite && f.type === 'select' && f.key !== 'css'));
       if (!this.fields.some(f => f.key === 'since') && this.items.some(it => it.f.since !== undefined && it.f.since !== null && it.f.since !== '')) {
         info.unshift({ key: 'since', type: 'date', label: 'Since', inRow: false });
       }
@@ -902,7 +903,7 @@
         if (classes.length) nameEl.classList.add(...classes);
       }
       row.append(nameEl);
-      const controls = this.fields.filter(f => f.inRow).map(f => this.renderControl(item, f, canWrite));
+      const controls = this.fields.filter(f => f.inRow).map(f => canWrite ? this.renderControl(item, f) : this.renderLabel(item, f)).filter(Boolean);
       if (controls.length) row.append(el('span', { className: 'cd-fields' }, ...controls));
       if (canWrite) {
         const moves = this.canReorder ? [btn('up', '▲', 'Move up', '', { tabIndex: -1 }), btn('down', '▼', 'Move down', '', { tabIndex: -1 })] : [];
@@ -912,9 +913,17 @@
       return row;
     }
 
-    /** Checkbox or dropdown for an editable field. Disabled (view only) when the user cannot write. */
-    renderControl(item, f, canWrite) {
-      const common = { disabled: !canWrite, title: f.label, 'aria-label': `${f.label}: ${item.name}`, dataset: { field: f.key } };
+    /** View only: a bool is a label, shown only when it says something (`active`: only when inactive). Selects show nothing in the row. */
+    renderLabel(item, f) {
+      if (f.type !== 'bool') return null;
+      const isOn = CatalogDialog.boolValue(item.f[f.key]);
+      const text = f.key === 'active' ? (isOn ? '' : 'Inactive') : (isOn ? f.label : '');
+      return text ? el('span', { className: 'cd-badge', textContent: text }) : null;
+    }
+
+    /** Checkbox or dropdown for an editable field (editors only). */
+    renderControl(item, f) {
+      const common = { title: f.label, 'aria-label': `${f.label}: ${item.name}`, dataset: { field: f.key } };
       const value = item.f[f.key];
       if (f.type === 'bool') return el('input', { ...common, type: 'checkbox', className: 'cd-check', checked: CatalogDialog.boolValue(value) });
       const known = f.options.some(o => String(o.value) === String(value));
@@ -968,6 +977,7 @@
   document.addEventListener('click', e => {
     const btn = e.target.closest('[data-catalog]');
     if (!btn) return;
+    e.preventDefault();                                                  // inside a host <form> a button without type would submit it
     const reorder = !['false', 'no', 'off', '0'].includes(String(btn.dataset.reorder).toLowerCase());   // absent => on
     const dialog = new CatalogDialog({ api: btn.dataset.catalog, mode: btn.dataset.mode, reorder });
     dialog.open();
