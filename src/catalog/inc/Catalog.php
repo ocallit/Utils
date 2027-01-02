@@ -150,7 +150,10 @@ class Catalog {
 
     /** @return array<string, mixed> { permission, meta, [listKey] } */
     public function list(string $requestedMode = 'R/O'): array {
-        return array_values($this->getCatalog([], true));
+        $catalog = $this->getCatalog([], true);
+        return [
+            "catalog" => array_values($catalog),
+        ];
     }
 
     /** @return array<string, string> */
@@ -159,20 +162,23 @@ class Catalog {
         $insert = $builder->insert($this->table, $values);
         $this->sqlExecutor->query($insert);
         $id = $this->sqlExecutor->last_insert_id();
-        return $this->getById($id);
+        return [
+            "result" => true,
+            "id" => $id,
+            "row" => $this->getById($id)
+        ];
     }
 
     /** @param array<string, mixed> $changes @return array<string, mixed> { result, row?, message? } */
     public function update(int|string $id, array $changes): array {
         $builder = new QueryBuilder();
         $update = $builder->update($this->table, $changes, [$this->idField => $id], __METHOD__);
-        try {
-            $this->sqlExecutor->query($update['query'], $update['parameters']);
-        } catch(\Exception $e) {
-            //@ToDo if error is unique key violation nicely report label is already in use choose another name! else return a nice error messsage
-            return [];
-        }
-        return $this->getById($id);
+        $this->sqlExecutor->query($update['query'], $update['parameters']);
+        return [
+            "result" => true,
+            "id" => $id,
+            "row" => $this->getById($id)
+        ];
     }
 
     /**
