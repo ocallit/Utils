@@ -520,6 +520,77 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     assert.ok(rows(dialog).every(row => row.querySelector('[data-cd-entry]').dataset.cdEntry === row.dataset.id), 'its value is the entry id');
   });
 
+  QUnit.test('the icon picker sets, shares and removes an icon', async function (assert) {
+    const bodies = [];
+    const mockFetch = this.win.fetch;
+    this.win.fetch = (...args) => { if (String(args[0]).includes('action=update')) bodies.push(JSON.parse(args[1].body)); return mockFetch(...args); };
+    const closed = d => new Promise(resolve => d.pickDlg.addEventListener('close', () => this.win.setTimeout(resolve, 0), { once: true }));
+    const dialog = await openDialog(this);
+    const button = name => rowNamed(dialog, name).querySelector('[data-act="icon"]');
+    const icon = name => rowNamed(dialog, name).querySelector('[data-cd-entry] > .cd-fieldicon');
+    assert.ok(icon('urgent').querySelector('svg path'), 'HTML icon is rendered before the name');
+    assert.notOk(icon('feature'), 'an empty value shows no icon');
+
+    button('feature').click();
+    assert.ok(dialog.pickDlg.open, 'the button opens the picker');
+    assert.deepEqual([...dialog.pickGrid.children].map(b => b.title), ['Fire', 'Star', 'Flag', 'Circle', 'Bug'], 'it offers the options sent by the server');
+    assert.strictEqual(this.doc.activeElement, dialog.pickNone, 'the current choice (none) has focus');
+    await write(dialog, () => dialog.pickGrid.querySelector('[data-pick="fire"]').click());
+    assert.deepEqual(bodies.pop(), { catalog_id: 3, icon: 'fire' }, 'only the icon is sent');
+    assert.ok(icon('feature').querySelector('svg') && icon('urgent').querySelector('svg'), 'two entries share the icon');
+    await new Promise(resolve => this.win.setTimeout(resolve, 0));
+    assert.strictEqual(this.doc.activeElement, button('feature'), 'focus returns to the icon button');
+
+    button('feature').click();
+    dialog.pickGrid.querySelector('[data-pick="fire"]').dispatchEvent(new this.win.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    assert.strictEqual(this.doc.activeElement.dataset.pick, 'star', 'arrows move through the grid');
+    await write(dialog, () => dialog.pickNone.click());
+    assert.deepEqual(bodies.pop(), { catalog_id: 3, icon: '' }, 'No icon sends an empty value');
+    assert.notOk(icon('feature'), 'the icon is gone');
+
+    for (const pick of [() => dialog.pickDlg.close(), () => dialog.pickGrid.querySelector('[data-pick="fire"]').click()]) {
+      button('urgent').click();
+      const done = closed(dialog);
+      pick();
+      await done;
+    }
+    assert.deepEqual(bodies, [], 'cancelling or choosing the same icon sends nothing');
+
+    button('urgent').click();
+    dialog.destroy();
+    assert.strictEqual(this.doc.querySelectorAll('dialog').length, 0, 'closing the catalog removes the open picker');
+    const viewer = await openDialog(this, 'R/O');
+    assert.ok(rowNamed(viewer, 'urgent').querySelector('.cd-fieldicon svg'), 'viewers see the icon');
+    assert.notOk(viewer.dlg.querySelector('[data-act="icon"]'), 'viewers cannot change it');
+    rowNamed(viewer, 'urgent').click();
+    assert.notOk(viewer.elDetails.textContent.includes('Icon'), 'the icon is not repeated in the status bar');
+  });
+
+  QUnit.test('icon HTML is filtered, and other icon sources still work', async function (assert) {
+    const mockFetch = this.win.fetch;
+    let edit;
+    this.win.fetch = async (...args) => {
+      const reply = await (await mockFetch(...args)).json();
+      edit(reply);
+      return new this.win.Response(JSON.stringify(reply), { status: 200 });
+    };
+    const iconOf = async change => {
+      edit = reply => change(reply.meta.fields.find(f => f.key === 'icon'), reply);
+      const dialog = await openDialog(this);
+      const span = rowNamed(dialog, 'urgent').querySelector('.cd-fieldicon');
+      const html = span ? span.innerHTML : null;
+      dialog.destroy();
+      return html;
+    };
+    const html = value => iconOf(f => { f.options[0].icon = value; });
+    assert.strictEqual(await html('<i class="fa-solid fa-fire" style="color: red; position: fixed"></i>'), '<i class="fa-solid fa-fire" style="color: red;"></i>', 'font icons keep class and color');
+    assert.strictEqual(await html('<svg viewBox="0 0 1 1" onload="boom()"><use href="/s.svg#a"></use><script>boom()</'+'script></svg>'), '<svg viewBox="0 0 1 1"><use href="/s.svg#a"></use></svg>', 'scripts and handlers are removed');
+    assert.strictEqual(await html('<img src="javascript:boom()" onerror="boom()"><a href="/x">x</a><img src="http://[">'), '<img><img>', 'unsafe or invalid urls and other tags are removed');
+    assert.strictEqual(await iconOf((f, reply) => { f.editable = false; }).then(h => h.startsWith('<svg')), true, 'a read-only icon field still shows its icon');
+    assert.strictEqual(await iconOf((f, reply) => { f.type = 'text'; reply.catalog[0].icon = '<b>🔥</b>'; }), '&lt;b&gt;🔥&lt;/b&gt;', 'a text icon is never parsed as HTML');
+    assert.strictEqual(await iconOf((f, reply) => { reply.meta.fields = reply.meta.fields.filter(x => x !== f); }), '🔴', 'without an icon field the other selects provide it');
+  });
+
   QUnit.test('hovering previews the details without selecting the row', async function (assert) {
     const dialog = await openDialog(this);
     const point = (name, type, pointerType = 'mouse') => (name ? rowNamed(dialog, name).querySelector('.cd-name') : dialog.elList)

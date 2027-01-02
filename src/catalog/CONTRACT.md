@@ -150,7 +150,8 @@ Rules:
 - Every field value is also set on the row as a lowercase `data-<key>` attribute (e.g. `li[data-active="No"]`, `li[data-css="red"]`, `li[data-created_by="Alice"]`) so you can style rows by value. Inactive rows (`active` off) also get the class `cd-inactive` on the `<li>` and are already muted/italic.
 - The icon (if any) and the name are wrapped in one `<span class="cd-entry" data-cd-entry="7">` whose value is the entry's id; target it from code with `[data-cd-entry]` or `[data-cd-entry="7"]`.
 - If a catalog defines a `css` field, its value (one or more space-separated CSS class names, excluding `cd`/`cd-*`) is applied directly to the item's `<span class="cd-name">` in both R/O and R/W modes so each item renders in its own class inside the dialog; the host page's CSS is responsible for styling those classes (e.g., `background-color`, `color`, padding).
-- View-only dialog: no controls in the rows. `active` shows an **Inactive** label only on inactive rows; any other editable `bool` shows its `label` only when on. An editable `select` moves to the status bar, except `css`, which the name already shows.
+- View-only dialog: no controls in the rows. `active` shows an **Inactive** label only on inactive rows; any other editable `bool` shows its `label` only when on. An editable `select` moves to the status bar, except `css` and `icon`, which the row already shows.
+- If a catalog defines an `icon` field it is the only source of the icon before the name. As an editable `select`, editors choose it in a picker that lists the server's options plus **No icon** (sends `""`); several entries may share an icon. In this field only, an option's `icon` may be HTML such as `<i class="fa-solid fa-fire"></i>`; it is filtered to harmless icon markup, and the host page loads the icon font. Details in `api.md`.
 - With a `filter:true` field: editors start on **All**, viewers (R/O) start on the first state (**Active**). Refresh keeps the user's choice.
 - A select value that is not among its `options` shows a disabled "—".
 
@@ -177,6 +178,7 @@ All bodies are JSON. `[idField]` and `[nameField]` stand for the names given in 
 { "catalog_id": 7, "label": "renamed" }        // rename
 { "catalog_id": 7, "active": "No" }          // toggle a flag
 { "catalog_id": 7, "css": "blue" }           // dropdown
+{ "catalog_id": 7, "icon": "fire" }          // icon picker; "" = no icon
 // reply
 { "result": true }                       // row optional: server-controlled values to merge
 ```
@@ -209,7 +211,7 @@ Client (courtesy only, saves a round-trip): empty name; duplicate name (case- an
 - Out-of-date reorders (the id set must equal the current set).
 - Prepared statements; table and column names hard-coded per endpoint, never taken from the request; ignore unknown keys.
 - CSRF protection for cookie sessions (`SameSite` cookies and/or `Origin` check or token).
-- Return plain data only – the client renders everything with `textContent` (no HTML is ever interpreted).
+- Return plain data only – the client renders everything with `textContent` (the only HTML interpreted is the `icon` of the `icon` field's options, filtered).
 
 ---
 
@@ -220,6 +222,7 @@ Client (courtesy only, saves a round-trip): empty name; duplicate name (case- an
 | Layout | Search (and optional filter) on top · list · details bar · pinned *+ New entry* strip · Close |
 | Add | Type, Enter or Add. The new row appears in place (last, or at `position`), is scrolled into view, and the input keeps focus. |
 | Rename | ✎ button or double-click the name; Enter saves, Esc cancels |
+| Icon | The icon button in the row opens a grid next to it; click or arrows + Enter chooses, **No icon** removes it, Esc or a click outside cancels |
 | Delete | 🗑 with a confirmation; refusals come from the server |
 | Search | Live, ignores case and accents, name only. Esc clears it. Reordering is locked while any filter is active. |
 | After a write | No reload and no repaint of other rows. Scroll position is kept; focus returns to the row you used. |
