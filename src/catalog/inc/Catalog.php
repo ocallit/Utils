@@ -152,6 +152,8 @@ class Catalog {
     public function list(string $requestedMode = 'R/O'): array {
         $catalog = $this->getCatalog([], true);
         return [
+            "permission" => $requestedMode,
+            "meta" => [ "idField" => $this->idField, "nameField" => $this->labelField ],
             "catalog" => array_values($catalog),
         ];
     }
