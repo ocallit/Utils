@@ -2,7 +2,7 @@
 
 Complete wire specification for any backend endpoint serving `CatalogDialog` (`catalog-dialog.js`).
 
-This is an **action-based POST API** (not REST). Every catalog has one base URL (for example `./api/tag` or `./api/catalog.php?name=tag`), and the server dispatches on the `action` query parameter.
+This is an **action-based POST API** (not REST). Every catalog has one base URL (for example `./api/catalog` or `./api/catalog.php?name=catalog`), and the server dispatches on the `action` query parameter.
 
 ---
 
@@ -54,12 +54,12 @@ Called when the dialog opens and when the user clicks the **Refresh (`↻`)** bu
   // REQUIRED: Schema and display metadata owned by the server.
   // Every `list` reply completely replaces the previous `meta`.
   "meta": {
-    "idField": "tag_id",              // REQUIRED (non-empty string): primary key column name in rows & write payloads
-    "nameField": "tag",               // REQUIRED (non-empty string): display name column name in rows & write payloads
-    "listKey": "tag",                 // REQUIRED (non-empty string): top-level property holding the rows array
-    "itemLabel": "tag",               // OPTIONAL (string, default "item"): singular noun for UI copy
-    "itemLabelPlural": "tags",        // OPTIONAL (string, default itemLabel + "s"): plural noun for UI copy
-    "title": "Tags",                  // OPTIONAL (string, default "Catalog"): dialog heading
+    "idField": "catalog_id",          // REQUIRED (non-empty string): primary key column name in rows & write payloads
+    "nameField": "label",             // REQUIRED (non-empty string): display name column name in rows & write payloads
+    "listKey": "catalog",             // REQUIRED (non-empty string): top-level property holding the rows array
+    "itemLabel": "entry",             // OPTIONAL (string, default "item"): singular noun for UI copy
+    "itemLabelPlural": "entries",     // OPTIONAL (string, default itemLabel + "s"): plural noun for UI copy
+    "title": "Catalog",               // OPTIONAL (string, default "Catalog"): dialog heading
     "maxLength": 32,                  // OPTIONAL (number, default 32): max characters in add & rename inputs
     "reservedNames": ["admin"],       // OPTIONAL (string[], default []): case/accent-insensitive names blocked early on add/rename (may be omitted or empty; server stays authoritative)
 
@@ -109,10 +109,10 @@ Called when the dialog opens and when the user clicks the **Refresh (`↻`)** bu
   },
 
   // REQUIRED: Array keyed by `meta.listKey`, returned in display order.
-  "tag": [
+  "catalog": [
     {
-      "tag_id": 1,                            // [meta.idField]: number | string
-      "tag": "urgent",                        // [meta.nameField]: string
+      "catalog_id": 1,                        // [meta.idField]: number | string
+      "label": "urgent",                      // [meta.nameField]: string
       "active": "Yes",                        // bool: "Yes" | "No" OR true | false
       "css": "red",                           // select: string | number matching an option value (or space-separated CSS classes)
       "since": "2025-11-03",                  // date: ISO 8601 ("YYYY-MM-DD" or full timestamp)
@@ -130,11 +130,12 @@ Called when the dialog opens and when the user clicks the **Refresh (`↻`)** bu
 |---|---|
 | **Key syntax** | Must match `^[a-z_][a-z0-9_]*$` (lowercase `snake_case`). Invalid keys, unknown `type` values, or `select` fields without an `options` array are ignored. |
 | **Row controls (`inRow`)** | Only `bool` and `select` with `"editable": true` render inline inside each row in `R/W`. In `R/O` there are no controls: `active` shows an `Inactive` label only when inactive, other bools show their `label` only when on, and selects move to the status bar (except `css`, already visible on the name). |
-| **Status bar (details)** | Every other valid field (`text`, `date`, `datetime`, `number`, and non-editable `bool`/`select`) renders in the bottom `<p class="cd-details">` status bar when a row is selected (`<name> · <label>: <value> · ...`). Empty/`null`/`undefined` values are skipped. |
+| **Status bar (details)** | Every other valid field (`text`, `date`, `datetime`, `number`, and non-editable `bool`/`select`) renders in the bottom `<p class="cd-details">` status bar when a row is hovered with a mouse or selected (`<name> · <label>: <value> · ...`). Empty/`null`/`undefined` values are skipped. |
 | **Default `since` field** | If rows contain a non-empty `since` property and `meta.fields` does not declare `since`, the widget automatically displays it in the status bar as `Since: <locale date>` (`type: "date"`). Declare `{ "key": "since", "type": "date" \| "datetime", "label": "..." }` in `meta.fields` to customize its label or type. |
 | **Row `data-<key>` hooks** | Every non-null declared field value is set on `<li class="cd-row">` as a lowercase `data-<key>` attribute (e.g., `data-active="No"`, `data-css="red"`, `data-created_by="Alice"`). |
+| **Name wrapper** | The icon (if any) and the name are wrapped in one `<span class="cd-entry" data-cd-entry="7">` whose value is the entry's id; target it from code with `[data-cd-entry]` or `[data-cd-entry="7"]`. |
 | **Special key: `css`** | When `meta.fields` declares `key: "css"`, its value (one or more space-separated CSS class names, skipping `cd`/`cd-*`) is applied directly onto `<span class="cd-name">` in both `R/O` and `R/W` modes. Styling those classes is the responsibility of the host page's CSS. |
-| **Special key: `active`** | Rows with `data-active="No"` or `data-active="false"` are automatically rendered italic and muted (`opacity: .65`). |
+| **Special key: `active`** | Rows whose `active` is off (`"No"`, `false` or missing) get the class `cd-inactive` on `<li class="cd-row">` and are automatically rendered italic and muted (`opacity: .65`). |
 | **Toolbar filter** | The first `bool` field with `"filter": true` adds an `All` / `<label>` / `Not <label>` dropdown next to Search. Editors (`R/W`) start on `All`; viewers (`R/O`) start on `<label>` (`"yes"`). Refresh keeps the user's choice. |
 | **Reserved names** | `meta.reservedNames` may be omitted, `null`, or `[]`. Non-empty strings are folded (accent- and case-insensitive) so adding or renaming to a reserved name shows `“<name>” is a reserved name.` without sending a request. The server remains authoritative. |
 
@@ -227,7 +228,7 @@ Creates a new item. The client never sends defaults like `active`, `css`, or `si
 
 ```json
 {
-  "tag": "priority"
+  "label": "priority"
 }
 ```
 
@@ -271,13 +272,13 @@ Updates a single property of one row (rename, boolean checkbox toggle, or select
 
 ```jsonc
 // Rename:
-{ "tag_id": 7, "tag": "renamed" }
+{ "catalog_id": 7, "label": "renamed" }
 
 // Toggle a bool field (uses the row's current representation: "Yes"/"No" or true/false):
-{ "tag_id": 7, "active": "No" }
+{ "catalog_id": 7, "active": "No" }
 
 // Change a select field:
-{ "tag_id": 7, "css": "blue" }
+{ "catalog_id": 7, "css": "blue" }
 ```
 
 ### Response (Accepted)
@@ -312,7 +313,7 @@ Deletes one item after the user confirms in the confirmation dialog.
 
 ```json
 {
-  "tag_id": 7
+  "catalog_id": 7
 }
 ```
 
@@ -346,9 +347,9 @@ Persists a new full display order after drag-and-drop (via handle), `▲`/`▼` 
 ```json
 {
   "order": [
-    { "tag_id": 2, "position": 1 },
-    { "tag_id": 1, "position": 2 },
-    { "tag_id": 3, "position": 3 }
+    { "catalog_id": 2, "position": 1 },
+    { "catalog_id": 1, "position": 2 },
+    { "catalog_id": 3, "position": 3 }
   ]
 }
 ```

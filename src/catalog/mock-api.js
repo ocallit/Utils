@@ -14,9 +14,9 @@
     ];
     const catalogs = {
         // A catalog with extra fields: active (editable, filterable), css (dropdown), since + used (read-only).
-        'api/tag': {
+        'api/catalog': {
             meta: {
-                idField: 'tag_id', nameField: 'tag', listKey: 'tag', itemLabel: 'tag', itemLabelPlural: 'tags', title: 'Tags', maxLength: 32,
+                idField: 'catalog_id', nameField: 'label', listKey: 'catalog', itemLabel: 'entry', itemLabelPlural: 'entries', title: 'Catalog', maxLength: 32,
                 fields: [
                     { key: 'active', type: 'bool', label: 'Active', editable: true, filter: true },
                     { key: 'css', type: 'select', label: 'Style', editable: true, options: STYLES },
