@@ -23,7 +23,7 @@ class Lookup {
      * @param string $table
      * @param string $labelField defaults to "label"
      * @param string $idField empty string defatults to $table_id
-     * @param array $references
+     * @param array<string, string|list<string>> $references who uses this lookup, to count `used`: ['article' => 'color_id', 'ticket' => ['status_id', 'old_status_id']]
      * @param LookupPermission $permission LookupPermission::tryFrom($user['permission_lookup_x'] ?? LookupPermission::No) ?? LookupPermission::No
      */
     public function __construct(
@@ -210,11 +210,117 @@ class Lookup {
     protected function deleteAction(int|string $id): void {  }
 
     /**
-     * Optional hook called to add metadata (e.g. attach `used` counts, ...).
+     * Fills `used` in each entry with countUsed(). Not counted (no references): `used` is not added, and the widget does not show it.
      *
-     * @param <int|string, array<string, string>> $lookup by id
+     * @param array<int|string, array<string, mixed>> $lookup by id
      */
-    public function fillLookup(array &$lookup): void { }
+    public function fillLookup(array &$lookup): void {
+        if(empty($lookup))
+            return;
+        $used = $this->countUsed(array_keys($lookup));
+        if(empty($used))
+            return;
+        foreach($lookup as $id => $entry)
+            $lookup[$id]['used'] = $used[$id] ?? 0;
+    }
+
+    /**
+     * How many records use each entry, adding up $this->references. Override to count in another way.
+     * A record that uses the same entry in two of its columns counts twice.
+     *
+     * @param array<int|string> $ids empty: every entry in use, entries not in use are not returned
+     * @return array<int|string, int> id => count, [] when there are no references
+     */
+    public function countUsed(array $ids = []): array {
+        if(empty($this->references))
+            return [];
+        $method = __METHOD__;
+        $used = array_fill_keys($ids, 0);
+        foreach($this->references as $table => $columns)
+            foreach((array)$columns as $column) {
+                $tableIt = SqlUtils::fieldIt($table);
+                $columnIt = SqlUtils::fieldIt($column);
+                $w = empty($ids) ? ['query' => "$columnIt IS NOT NULL", 'parameters' => []] : new QueryBuilder()->where([$column => $ids]);
+                $counts = $this->sqlExecutor->keyValue(
+                    "SELECT /*$method*/ $columnIt, COUNT(*) FROM $tableIt WHERE $w[query] GROUP BY $columnIt",
+                    $w['parameters']
+                );
+                foreach($counts as $id => $count)
+                    $used[$id] = ($used[$id] ?? 0) + (int)$count;
+            }
+        return $used;
+    }
+
+    /**
+     * What the widget needs to know of this lookup (`meta` in api.md). The texts come from the table name and labelField.
+     *
+     * @return array<string, mixed>
+     */
+    public function meta(): array {
+        $fields = [['key' => 'active', 'type' => 'bool', 'label' => 'Active', 'editable' => true, 'filter' => true]];
+        $cssOptions = $this->cssOptions();
+        if(!empty($cssOptions))
+            $fields[] = ['key' => 'css', 'type' => 'select', 'label' => 'Style', 'editable' => true, 'options' => $cssOptions];
+        $iconOptions = $this->iconOptions();
+        if(!empty($iconOptions))
+            $fields[] = ['key' => 'icon', 'type' => 'select', 'label' => 'Icon', 'editable' => true, 'options' => $iconOptions];
+        return [
+            'idField' => $this->idField,
+            'nameField' => $this->labelField,
+            'title' => SqlUtils::toLabel($this->table),
+            'itemLabel' => mb_strtolower(SqlUtils::toLabel($this->labelField)),
+            'fields' => [...$fields, ...$this->metaFields()],
+        ];
+    }
+
+    /**
+     * Read-only details of each entry. Override to add or remove.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function metaFields(): array {
+        return [
+            ['key' => 'since', 'type' => 'date', 'label' => 'Since'],
+            ['key' => 'used', 'type' => 'number', 'label' => 'Used'],
+        ];
+    }
+
+    /**
+     * CSS classes an entry can have, the page defines their style. Override to change them, return [] for no css.
+     *
+     * @return list<array{value: string, label: string, icon?: string}>
+     */
+    public function cssOptions(): array {
+        return [
+            ['value' => '', 'label' => 'None'],
+            ['value' => 'red', 'label' => 'Red', 'icon' => '🔴'],
+            ['value' => 'orange', 'label' => 'Orange', 'icon' => '🟠'],
+            ['value' => 'yellow', 'label' => 'Yellow', 'icon' => '🟡'],
+            ['value' => 'green', 'label' => 'Green', 'icon' => '🟢'],
+            ['value' => 'blue', 'label' => 'Blue', 'icon' => '🔵'],
+            ['value' => 'purple', 'label' => 'Purple', 'icon' => '🟣'],
+            ['value' => 'muted', 'label' => 'Muted'],
+            ['value' => 'bold', 'label' => 'Bold'],
+        ];
+    }
+
+    /**
+     * Icons an entry can have. The value stored is the character itself, so any page can print it. Override to change them, return [] for no icon.
+     *
+     * @return list<array{value: string, label: string, icon: string}>
+     */
+    public function iconOptions(): array {
+        $icons = [
+            '✅' => 'Done', '❌' => 'Cancelled', '⏳' => 'Waiting', '⛔' => 'Blocked', '⚠️' => 'Warning', 'ℹ️' => 'Information',
+            '❓' => 'Question', '🔥' => 'Urgent', '⭐' => 'Star', '🚩' => 'Flag', '📌' => 'Pinned', '🔒' => 'Locked',
+            '🔔' => 'Alert', '💡' => 'Idea', '🐞' => 'Bug', '🏷️' => 'Tag', '📅' => 'Date', '📦' => 'Package',
+            '💰' => 'Money', '👤' => 'Person',
+        ];
+        $options = [];
+        foreach($icons as $icon => $label)
+            $options[] = ['value' => $icon, 'label' => $label, 'icon' => $icon];
+        return $options;
+    }
 
     //endregion
 
