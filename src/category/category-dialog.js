@@ -1,4 +1,4 @@
-/* Category dialog. Independent of CatalogDialog. All writes are confirmed by the server first. */
+/* Category dialog. Independent of LookupDialog. All writes are confirmed by the server first. */
 (function () {
   'use strict';
 

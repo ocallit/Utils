@@ -1,31 +1,31 @@
 (function () {
   'use strict';
   /* =====================================================================
-   * CatalogDialog – generic CRUD dialog for any catalog (id + name table). V2
+   * LookupDialog – generic CRUD dialog for any lookup (id + name table). V2
    * Vanilla JS, native <dialog>. No storage. All truth lives on the server:
    * every write is sent first; the UI changes only after the server accepts it.
    *
    * USAGE (per page; the server owns the schema, the page only says what it needs)
-   *   new CatalogDialog({ api: './api/catalog', mode: 'R/W' }).open();       // or mode: 'R/O'
-   *   <button data-catalog="./api/catalog" data-mode="R/O">Catalog</button>      // auto-wired, no JS needed
-   *   <button data-catalog="./api/catalog" data-mode="R/W" data-reorder="off">   // no reordering (also: reorder:false)
+   *   new LookupDialog({ api: './api/lookup', mode: 'R/W' }).open();       // or mode: 'R/O'
+   *   <button data-lookup="./api/lookup" data-mode="R/O">Lookup</button>      // auto-wired, no JS needed
+   *   <button data-lookup="./api/lookup" data-mode="R/W" data-reorder="off">   // no reordering (also: reorder:false)
    *   The dialog is draggable by its header and resizable from its bottom-right corner.
-   *   Listen for writes accepted by the server:  document.addEventListener('catalogchange', e => e.detail)
+   *   Listen for writes accepted by the server:  document.addEventListener('lookupchange', e => e.detail)
    *
-   * API CONTRACT  (url = options.api, e.g. './api/catalog')
+   * API CONTRACT  (url = options.api, e.g. './api/lookup')
    *
    * All actions: POST url?action=<list|insert|update|delete|reorder>, JSON body, JSON reply.
-   * One endpoint per catalog; the server dispatches on the `action` query param.
+   * One endpoint per lookup; the server dispatches on the `action` query param.
    *
    * LIST     POST url?action=list      body { mode: 'R/W' | 'R/O' }     (what THIS page wants)
    *   reply  { permission: 'R/W' | 'R/O',     // effective = R/W only if the page asked for R/W AND the user may write
-   *            meta: { idField: 'catalog_id', nameField: 'label',                          // required: the schema, owned by the server
+   *            meta: { idField: 'lookup_id', nameField: 'label',                          // required: the schema, owned by the server
    *                    itemLabel: 'entry', itemLabelPlural: 'entries',                // optional (plural defaults to itemLabel + 's')
-   *                    title: 'Catalog', maxLength: 32,                             // optional (defaults: 'Catalog', 32)
+   *                    title: 'Lookup', maxLength: 32,                             // optional (defaults: 'Lookup', 32)
    *                    sortable: true },                                            // optional (default true); false = always alphabetical, no reordering
    *            rows: [ { [idField]: 7, [nameField]: 'urgent', active: 'Yes', ... }, ... ] }        // display order (not sortable: the client sorts)
    *
-   * OPTIONAL EXTRA FIELDS (all optional; a catalog without them is just id + name)
+   * OPTIONAL EXTRA FIELDS (all optional; a lookup without them is just id + name)
    *   meta.fields = [
    *     { key:'active', type:'bool',   label:'Active', editable:true, filter:true },   // checkbox in the row (+ Active/Not active filter)
    *     { key:'css',    type:'select', label:'Style',  editable:true,                  // dropdown in the row
@@ -38,8 +38,8 @@
    *   A bool is the DB enum 'Yes' / 'No', in both directions; the checkbox is on only for 'Yes'.
    *   A declared field missing from a row, or a row value not declared here, is ignored (no error).
    *   Each row's values sit next to the id and name, and also become data-<key> attributes on the row for CSS.
-   *   update body: { [idField]: 7, <only what changed> }   e.g. { catalog_id: 7, active: 'No' }
-   *          e.g. { permission:'R/W', meta:{...}, rows: [ {catalog_id:7, label:'urgent'} ] }
+   *   update body: { [idField]: 7, <only what changed> }   e.g. { lookup_id: 7, active: 'No' }
+   *          e.g. { permission:'R/W', meta:{...}, rows: [ {lookup_id:7, label:'urgent'} ] }
    *
    * WRITES   POST url?action=...   Content-Type: application/json
    *   insert   body { [nameField]: 'new name', position: 6 }     (position only if sortable: 1-based, always last)
@@ -69,7 +69,7 @@
     return node;
   }
 
-  const META_DEFAULTS = { idField: '', nameField: '', itemLabel: 'item', itemLabelPlural: '', title: 'Catalog', maxLength: 32, sortable: true, fields: [], reservedNames: [] };
+  const META_DEFAULTS = { idField: '', nameField: '', itemLabel: 'item', itemLabelPlural: '', title: 'Lookup', maxLength: 32, sortable: true, fields: [], reservedNames: [] };
   const NAME_ORDER = new Intl.Collator(undefined, { sensitivity: 'base' });   // alphabetical, ignoring case and accents
   const ICON_TAGS = ['i', 'span', 'img', 'svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon', 'use'];
   const ICON_ATTRS = ['class', 'src', 'href', 'alt', 'width', 'height', 'viewbox', 'd', 'fill', 'fill-rule', 'clip-rule', 'stroke', 'stroke-width', 'stroke-linecap',
@@ -96,29 +96,29 @@
 
   const FIELD_TYPES = ['bool', 'select', 'text', 'date', 'datetime', 'number'];
 
-  class CatalogDialog {
+  class LookupDialog {
     static count = 0;
     static locks = 0;
 
     /** Freeze the host page behind a modal; compensates the scrollbar so the page does not shift. */
     static lockPage() {
-      if (CatalogDialog.locks++ > 0) return;
+      if (LookupDialog.locks++ > 0) return;
       const root = document.documentElement;
       root.style.setProperty('--cd-scrollbar', `${window.innerWidth - root.clientWidth}px`);
       root.classList.add('cd-lock');
     }
     static unlockPage() {
-      if (--CatalogDialog.locks === 0) document.documentElement.classList.remove('cd-lock');
+      if (--LookupDialog.locks === 0) document.documentElement.classList.remove('cd-lock');
     }
     showModal(dlg) {
       dlg.showModal();                                                   // throws if already open => no lock taken
-      CatalogDialog.lockPage();
+      LookupDialog.lockPage();
       this.modalLocks.add(dlg);
       this.on(dlg, 'close', () => this.unlockModal(dlg), { once: true });
     }
 
     unlockModal(dlg) {
-      if (this.modalLocks.delete(dlg)) CatalogDialog.unlockPage();
+      if (this.modalLocks.delete(dlg)) LookupDialog.unlockPage();
     }
 
     on(target, type, listener, options = {}) {
@@ -127,7 +127,7 @@
 
     /**
      * @param {object}   options
-     * @param {string}   options.api        base url, e.g. './api/catalog'
+     * @param {string}   options.api        base url, e.g. './api/lookup'
      * @param {string}   [options.mode]     'R/W' or 'R/O' = what this page needs (default 'R/O')
      * @param {boolean}  [options.reorder]  false hides the drag handle and ▲▼ (default true)
      * @param {number}   [options.timeoutMs] list request timeout (default 15000)
@@ -145,7 +145,7 @@
       this.resolveMessage = null;
       this.resolvePick = null;
       this.meta = { ...META_DEFAULTS };                                  // replaced by the server's meta on every load
-      this.uid = `cd-${++CatalogDialog.count}`;
+      this.uid = `cd-${++LookupDialog.count}`;
       this.items = [];            // [{ id, name }] exactly as last received from the server
       this.canWrite = false;
       this.loaded = false;
@@ -162,10 +162,10 @@
       this.build();
     }
 
-    /** false = the catalog has no order of its own: always alphabetical. */
+    /** false = the lookup has no order of its own: always alphabetical. */
     get isSortable() { return this.meta.sortable !== false; }
 
-    /** Reordering needs write access, a sortable catalog AND the page not turning it off. */
+    /** Reordering needs write access, a sortable lookup AND the page not turning it off. */
     get canReorder() { return this.canWrite && this.isSortable && this.o.reorder; }
 
     get active() { return !this.destroyed && this.dlg.open; }
@@ -186,9 +186,9 @@
     /** Client-side courtesy check; the server stays the authority. */
     decideName(name, exceptId = null) {
       if (!name) return { code: 'EMPTY', reason: `Please enter a ${this.meta.itemLabel} name.` };
-      const folded = CatalogDialog.fold(name);
+      const folded = LookupDialog.fold(name);
       if (this.reserved.has(folded)) return { code: 'RESERVED', reason: `“${name}” is a reserved name.` };
-      const isDuplicate = this.items.some(it => String(it.id) !== exceptId && CatalogDialog.fold(it.name) === folded);
+      const isDuplicate = this.items.some(it => String(it.id) !== exceptId && LookupDialog.fold(it.name) === folded);
       if (isDuplicate) return { code: 'DUPLICATE', reason: `“${name}” already exists.` };
       return { code: 'OK', reason: '' };
     }
@@ -208,7 +208,7 @@
     /** Value -> display text (dates in the user's locale; plain YYYY-MM-DD is treated as a calendar date). */
     static formatValue(f, v) {
       if (v === null || v === undefined || v === '') return '';
-      if (f.type === 'bool') return CatalogDialog.boolValue(v) ? 'Yes' : 'No';
+      if (f.type === 'bool') return LookupDialog.boolValue(v) ? 'Yes' : 'No';
       if (f.type === 'select') { const o = f.options.find(x => String(x.value) === String(v)); return o ? o.label : String(v); }
       if (f.type === 'number') {
         const text = String(v);
@@ -230,9 +230,9 @@
 
     filterFieldOf() { return this.fields.find(f => f.type === 'bool' && f.filter) || null; }
 
-    /** The catalog declares the bool field `active` and this item has it off (unchecked). Missing from the row = ignored. */
+    /** The lookup declares the bool field `active` and this item has it off (unchecked). Missing from the row = ignored. */
     isInactive(item) {
-      return this.fields.some(f => f.key === 'active' && f.type === 'bool' && f.key in item.f) && !CatalogDialog.boolValue(item.f.active);
+      return this.fields.some(f => f.key === 'active' && f.type === 'bool' && f.key in item.f) && !LookupDialog.boolValue(item.f.active);
     }
 
     /** The special field `icon` (select = picker, text = shown as is) or null. When declared it is the only source of the icon. */
@@ -249,7 +249,7 @@
         return icons.length ? [icons.join(' ')] : [];
       }
       if (f.type === 'text') return item.f.icon ? [String(item.f.icon)] : [];
-      const option = CatalogDialog.optionOf(f, item.f.icon);
+      const option = LookupDialog.optionOf(f, item.f.icon);
       return option && option.icon ? iconNodes(option.icon) : [];
     }
 
@@ -257,12 +257,12 @@
 
     /** Items matching the search text and the yes/no filter (all items when neither is set). A row without the filtered field is never hidden by it. */
     visibleItems() {
-      const q = CatalogDialog.fold(this.filter.trim());
+      const q = LookupDialog.fold(this.filter.trim());
       const f = this.filterField;
       const want = this.boolFilter;
       if (!q && !(f && want)) return this.items;
       return this.items.filter(it =>
-          (!q || CatalogDialog.fold(it.name).includes(q)) && (!f || !want || !(f.key in it.f) || CatalogDialog.boolValue(it.f[f.key]) === (want === 'yes')));
+          (!q || LookupDialog.fold(it.name).includes(q)) && (!f || !want || !(f.key in it.f) || LookupDialog.boolValue(it.f[f.key]) === (want === 'yes')));
     }
 
     /** Not sortable => alphabetical. Sortable => the order is left as is. */
@@ -572,7 +572,7 @@
         this.render();
         this.elSearch.focus();
       } catch (err) {
-        console.error('CatalogDialog: failed to load the list', err);
+        console.error('LookupDialog: failed to load the list', err);
         if (!this.active) return;
         const message = err.name === 'TimeoutError' ? 'request timed out' : err.message;
         await this.notify(`The ${this.meta.itemLabelPlural || this.meta.itemLabel} list could not be loaded (${message}).`, 'Connection error');
@@ -580,7 +580,7 @@
       }
     }
 
-    /** Cancel any active edit and reload the catalog from the server. */
+    /** Cancel any active edit and reload the lookup from the server. */
     async refresh() {
       if (this.busy || !this.active) return;
       const wasEditing = this.editingId !== null;
@@ -591,7 +591,7 @@
       try {
         await this.load();
       } catch (err) {
-        console.error('CatalogDialog: failed to refresh the list', err);
+        console.error('LookupDialog: failed to refresh the list', err);
         error = err;
       } finally {
         if (this.active) this.setBusy(false);
@@ -635,9 +635,9 @@
       const rows = hasMeta && reply.rows;
       if (!Array.isArray(rows)) throw new Error('unexpected reply');
       this.meta = { ...META_DEFAULTS, ...meta };                         // each reply fully replaces the schema (no stale fields)
-      this.fields = CatalogDialog.normalizeFields(this.meta.fields);
+      this.fields = LookupDialog.normalizeFields(this.meta.fields);
       this.reserved = new Set((Array.isArray(this.meta.reservedNames) ? this.meta.reservedNames : [])
-          .filter(n => typeof n === 'string' && n.trim() !== '').map(n => CatalogDialog.fold(n.trim())));
+          .filter(n => typeof n === 'string' && n.trim() !== '').map(n => LookupDialog.fold(n.trim())));
       const { idField, nameField } = this.meta;
       this.items = rows.map(r => {
         const { [idField]: id, [nameField]: name, ...f } = r;            // extra fields ride in item.f
@@ -662,25 +662,25 @@
       let problem = null;                                                // { title, text } to show once idle
       try {
         const res = await this.request(action, body);
-        const verdict = CatalogDialog.decideReply(res, action);
+        const verdict = LookupDialog.decideReply(res, action);
         if (verdict.code === 'OK') reply = res === true ? {} : res;
         else problem = { title: verdict.code === 'NO_ID' ? 'Server error' : 'Not allowed', text: verdict.reason };
-        if (verdict.code === 'NO_ID') console.error('CatalogDialog: the insert reply has no id', res);
+        if (verdict.code === 'NO_ID') console.error('LookupDialog: the insert reply has no id', res);
       } catch (err) {
-        console.error(`CatalogDialog: ${action} request failed`, err);
+        console.error(`LookupDialog: ${action} request failed`, err);
         problem = { title: 'Connection error', text: `The write result is unknown (${err.message}). Refresh the list before retrying.` };
       } finally {
         if (this.active) this.setBusy(false);
       }
       if (!reply) {
-        document.dispatchEvent(new CustomEvent('catalogerror', { detail: { api: this.o.api, action, message: problem.text } }));
+        document.dispatchEvent(new CustomEvent('lookuperror', { detail: { api: this.o.api, action, message: problem.text } }));
         if (this.active) await this.notify(problem.text, problem.title);
         return false;
       }
       try {
         if (this.active) await apply(reply);
       } finally {
-        document.dispatchEvent(new CustomEvent('catalogchange', { detail: { api: this.o.api, action } }));
+        document.dispatchEvent(new CustomEvent('lookupchange', { detail: { api: this.o.api, action } }));
         if (typeof this.o.onChange === 'function') this.o.onChange(action);
       }
       return true;
@@ -925,7 +925,7 @@
       return this.fields.filter(f => f !== iconField && (!f.inRow || (!this.canWrite && f.type === 'select' && f.key !== 'css')));
     }
 
-    /** Read-only fields of the hovered row, else of the selected one, go to the status bar (only if the catalog has any). */
+    /** Read-only fields of the hovered row, else of the selected one, go to the status bar (only if the lookup has any). */
     syncDetails() {
       const info = this.detailFields();
       this.elDetails.hidden = !this.loaded || info.length === 0;
@@ -933,7 +933,7 @@
       const item = this.items.find(it => String(it.id) === this.hoverId) || this.items.find(it => String(it.id) === this.selectedId);
       this.elDetails.textContent = !item ? 'Select a row to see its details.'
           : [item.name, ...info.map(f => {
-            const text = CatalogDialog.formatValue(f, item.f[f.key]);
+            const text = LookupDialog.formatValue(f, item.f[f.key]);
             return text === '' ? '' : `${f.label}: ${text}`;
           }).filter(Boolean)].join(' · ');
     }
@@ -1051,7 +1051,7 @@
     /** View only: a bool is a label, shown only when it says something (`active`: only when inactive). Selects show nothing in the row. */
     renderLabel(item, f) {
       if (f.type !== 'bool') return null;
-      const isOn = CatalogDialog.boolValue(item.f[f.key]);
+      const isOn = LookupDialog.boolValue(item.f[f.key]);
       const text = f.key === 'active' ? (isOn ? '' : 'Inactive') : (isOn ? f.label : '');
       return text ? el('span', { className: 'cd-badge', textContent: text }) : null;
     }
@@ -1060,9 +1060,9 @@
     renderControl(item, f) {
       const common = { title: f.label, 'aria-label': `${f.label}: ${item.name}`, dataset: { field: f.key } };
       const value = item.f[f.key];
-      if (f.type === 'bool') return el('input', { ...common, type: 'checkbox', className: 'cd-check', checked: CatalogDialog.boolValue(value) });
+      if (f.type === 'bool') return el('input', { ...common, type: 'checkbox', className: 'cd-check', checked: LookupDialog.boolValue(value) });
       if (f === this.iconField()) {
-        const option = CatalogDialog.optionOf(f, value);
+        const option = LookupDialog.optionOf(f, value);
         const text = `${f.label}: ${value && option ? option.label ?? option.value : 'none'}`;
         const icon = this.rowIcon(item);
         return el('button', { type: 'button', className: 'cd-iconbtn', title: text, 'aria-label': `${text}, ${item.name}`, 'aria-haspopup': 'dialog', dataset: { field: f.key, act: 'icon' } },
@@ -1117,13 +1117,13 @@
 
   /* Auto-wire: each click creates a one-use instance. */
   document.addEventListener('click', e => {
-    const btn = e.target.closest('[data-catalog]');
+    const btn = e.target.closest('[data-lookup]');
     if (!btn) return;
     e.preventDefault();                                                  // inside a host <form> a button without type would submit it
     const reorder = !['false', 'no', 'off', '0'].includes(String(btn.dataset.reorder).toLowerCase());   // absent => on
-    const dialog = new CatalogDialog({ api: btn.dataset.catalog, mode: btn.dataset.mode, reorder });
+    const dialog = new LookupDialog({ api: btn.dataset.lookup, mode: btn.dataset.mode, reorder });
     dialog.open();
   });
 
-  window.CatalogDialog = CatalogDialog;
+  window.LookupDialog = LookupDialog;
 })();

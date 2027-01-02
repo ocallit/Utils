@@ -1,4 +1,4 @@
-/* Catalog dialog – styles. All widget classes are prefixed with cd-/cd and scoped to dialog.cd / dialog.cd-msg. */
+/* Lookup dialog – styles. All widget classes are prefixed with cd-/cd and scoped to dialog.cd / dialog.cd-msg. */
 dialog.cd, dialog.cd-msg {
   --cd-bg: #fff; --cd-fg: #1c1e21; --cd-muted: #6b7280; --cd-line: #d9dce1;
   --cd-accent: #2563eb; --cd-accent-fg: #fff; --cd-danger: #c0262d; --cd-hover: #f1f3f5;
@@ -19,7 +19,7 @@ dialog.cd::backdrop, dialog.cd-msg::backdrop { background: transparent; }
 :where(dialog.cd, dialog.cd-msg) [hidden], dialog.cd[hidden] { display: none !important; }
 dialog.cd, :where(dialog.cd) *, dialog.cd-msg, :where(dialog.cd-msg) * { box-sizing: border-box; }
 
-/* Host page is frozen while a catalog dialog is open; only the dialog scrolls. */
+/* Host page is frozen while a lookup dialog is open; only the dialog scrolls. */
 html.cd-lock { overflow: hidden; padding-right: var(--cd-scrollbar, 0px); }
 dialog.cd, dialog.cd-msg { overscroll-behavior: contain; }
 :where(dialog.cd) .cd-list { overscroll-behavior: contain; }

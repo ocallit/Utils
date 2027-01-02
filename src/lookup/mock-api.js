@@ -1,8 +1,8 @@
 'use strict';
 /* =====================================================================
  * MOCK SERVER  –  delete this file (and its <script> tag) when the real ./api/* exists. V2
- * Overrides window.fetch for the catalogs below, in memory only.
- * Shows the exact request/reply shapes described at the top of catalog-dialog.js.
+ * Overrides window.fetch for the lookups below, in memory only.
+ * Shows the exact request/reply shapes described at the top of lookup-dialog.js.
  * ===================================================================== */
 (function installMockApi() {
     const LATENCY_MS = 250;
@@ -21,11 +21,11 @@
         { value: 'circle', label: 'Circle', icon: svg('#2563eb', '<circle cx="8" cy="8" r="7"/>') },
         { value: 'bug',    label: 'Bug',    icon: '🐞' }
     ];
-    const catalogs = {
-        // A catalog with extra fields: active (editable, filterable), css (dropdown), icon (picker), since + used (read-only).
-        'api/catalog': {
+    const lookups = {
+        // A lookup with extra fields: active (editable, filterable), css (dropdown), icon (picker), since + used (read-only).
+        'api/lookup': {
             meta: {
-                idField: 'catalog_id', nameField: 'label', itemLabel: 'entry', itemLabelPlural: 'entries', title: 'Catalog', maxLength: 32,
+                idField: 'lookup_id', nameField: 'label', itemLabel: 'entry', itemLabelPlural: 'entries', title: 'Lookup', maxLength: 32,
                 fields: [
                     { key: 'active', type: 'bool', label: 'Active', editable: true, filter: true },
                     { key: 'css', type: 'select', label: 'Style', editable: true, options: STYLES },
@@ -44,7 +44,7 @@
                 { id: 5, name: 'question', x: { active: 'Yes', css: '',      icon: 'star', since: '2026-03-02T11:00:00Z', used: 0 } }
             ]
         },
-        // A plain catalog: id + name only, no meta.fields at all, always alphabetical.
+        // A plain lookup: id + name only, no meta.fields at all, always alphabetical.
         'api/category': {
             meta: { idField: 'category_id', nameField: 'category', itemLabel: 'category', itemLabelPlural: 'categories', title: 'Categories', maxLength: 50, sortable: false },
             userCanWrite: false, nextId: 4, newValues: () => ({}),
@@ -119,13 +119,13 @@
 
     window.fetch = async function (input, init = {}) {
         const url = new URL(typeof input === 'string' ? input : input.url, location.href);
-        const key = Object.keys(catalogs).find(k => url.pathname.endsWith('/' + k));
+        const key = Object.keys(lookups).find(k => url.pathname.endsWith('/' + k));
         if (!key) return realFetch(input, init);
 
         await new Promise(r => setTimeout(r, LATENCY_MS));
         const body = init.body ? JSON.parse(init.body) : {};
         if (JSON.stringify(body).toLowerCase().includes('"boom"')) return new Response('server error', { status: 500 });
-        const reply = handle(catalogs[key], url.searchParams.get('action'), body);
+        const reply = handle(lookups[key], url.searchParams.get('action'), body);
         return new Response(JSON.stringify(reply), { status: 200, headers: { 'Content-Type': 'application/json' } });
     };
 })();

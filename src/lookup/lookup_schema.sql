@@ -14,12 +14,12 @@
  */
 
 /*
- * Catalog for MySQL 8.0.16+.
+ * Lookup for MySQL 8.0.16+.
  * The API calculates used from the application's references and maintains
  * sort_order on writes.
  */
-CREATE TABLE catalog (
-    catalog_id  MEDIUMINT UNSIGNED NOT NULL AUTO_INCREMENT,
+CREATE TABLE lookup (
+    lookup_id   MEDIUMINT UNSIGNED NOT NULL AUTO_INCREMENT,
     label       VARCHAR(32) NOT NULL,
     active      ENUM('Yes', 'No') NOT NULL DEFAULT 'Yes',
     CONSTRAINT valid_active CHECK (active + 0 > 0),
@@ -28,7 +28,7 @@ CREATE TABLE catalog (
     since       DATE NOT NULL DEFAULT (CURRENT_DATE),
     sort_order  MEDIUMINT UNSIGNED NOT NULL DEFAULT 9000,
 
-    PRIMARY KEY (catalog_id),
+    PRIMARY KEY (lookup_id),
     UNIQUE KEY unique_label (label),
-    KEY catalog_order (sort_order, label)
+    KEY lookup_order (sort_order, label)
 ) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;

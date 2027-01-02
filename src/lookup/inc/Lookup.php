@@ -4,13 +4,18 @@
 
 declare(strict_types=1);
 
-namespace Ocallit\Utils\Catalog;
+namespace Ocallit\Utils\Lookup;
 
 use Ocallit\Sqler\SqlExecutor;
 use Ocallit\Sqler\QueryBuilder;
 use Ocallit\Sqler\SqlUtils;
 
-class Catalog {
+/**
+ * A FLAT, single-level list of `id → label` used to fill selects and validate values (status, color, tag). No parents, no children, no levels: for a tree use Category.
+ *
+ * Each entry can also carry extra columns (`active`, `icon`, `css`, `since`, `sort_order`, or your own), which the server describes to the widget in `meta.fields`.
+ */
+class Lookup {
 
     /**
      *
@@ -19,23 +24,23 @@ class Catalog {
      * @param string $labelField defaults to "label"
      * @param string $idField empty string defatults to $table_id
      * @param array $references
-     * @param CatalogPermission $permission CatalogPermission::tryFrom($user['permission_catalog_x'] ?? CatalogPermission::No) ?? CatalogPermission::No
+     * @param LookupPermission $permission LookupPermission::tryFrom($user['permission_lookup_x'] ?? LookupPermission::No) ?? LookupPermission::No
      */
     public function __construct(
         protected readonly SqlExecutor $sqlExecutor,
-        protected readonly string $table = 'catalog',
+        protected readonly string $table = 'lookup',
         protected readonly string $labelField = 'label',
         protected string $idField = '',
         protected array $references = [],
-        protected CatalogOnDelete $catalogOnDelete = CatalogOnDelete::KeepReferences,
-        protected readonly CatalogPermission $permission = CatalogPermission::ReadOnly,
+        protected LookupOnDelete $lookupOnDelete = LookupOnDelete::KeepReferences,
+        protected readonly LookupPermission $permission = LookupPermission::ReadOnly,
 
     ) {
         if($this->idField === '')
             $this->idField = $this->table . '_id';
     }
 
-    //region read, get catalog and entries
+    //region read, get lookup and entries
 
     /**
      * Full records indexed by ID, ordered by sort_order, labelField.
@@ -44,7 +49,7 @@ class Catalog {
      *                                      Unknown IDs, empty values, and duplicates are silently ignored.
      * @return array<int|string, array<string, string>>
      */
-    public function getCatalog(array $includeIds = [], bool $includeInactive = false): array {
+    public function getLookup(array $includeIds = [], bool $includeInactive = false): array {
         $table = SqlUtils::fieldIt($this->table);
         $labelField = SqlUtils::fieldIt($this->labelField);
         $method = __METHOD__;
@@ -114,7 +119,7 @@ class Catalog {
         return $this->sqlExecutor->row("SELECT /*$method*/ * FROM $table WHERE $labelField = ?", [$label]);
     }
 
-    //endregion read, get catalog and entries
+    //endregion read, get lookup and entries
 
     //region validation & per-instance memoization
     public function hasId(int|string $id, bool $includeInactive = false): bool {
@@ -150,11 +155,11 @@ class Catalog {
 
     /** @return array<string, mixed> { permission, meta, [listKey] } */
     public function list(string $requestedMode = 'R/O'): array {
-        $catalog = $this->getCatalog([], true);
+        $lookup = $this->getLookup([], true);
         return [
             "permission" => $requestedMode,
             "meta" => [ "idField" => $this->idField, "nameField" => $this->labelField ],
-            "catalog" => array_values($catalog),
+            "lookup" => array_values($lookup),
         ];
     }
 
@@ -207,9 +212,9 @@ class Catalog {
     /**
      * Optional hook called to add metadata (e.g. attach `used` counts, ...).
      *
-     * @param <int|string, array<string, string>> $catalog by id
+     * @param <int|string, array<string, string>> $lookup by id
      */
-    public function fillCatalog(array &$catalog): void { }
+    public function fillLookup(array &$lookup): void { }
 
     //endregion
 

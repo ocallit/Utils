@@ -3,7 +3,7 @@
 
 QUnit.config.testTimeout = 10000;
 
-QUnit.module('Catalog dialog with mock API', function (hooks) {
+QUnit.module('Lookup dialog with mock API', function (hooks) {
   hooks.beforeEach(async function () {
     this.frame = document.createElement('iframe');
     this.frame.style.cssText = 'position:fixed; width:900px; height:700px; left:-10000px;';
@@ -19,8 +19,8 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     this.frame.remove();
   });
 
-  async function openDialog(context, mode = 'R/W', api = './api/catalog', options = {}) {
-    const dialog = new context.win.CatalogDialog({ api, mode, ...options });
+  async function openDialog(context, mode = 'R/W', api = './api/lookup', options = {}) {
+    const dialog = new context.win.LookupDialog({ api, mode, ...options });
     await dialog.open();
     return dialog;
   }
@@ -44,7 +44,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
   }
 
   function write(dialog, action) {
-    const completed = new Promise(resolve => dialog.dlg.ownerDocument.addEventListener('catalogchange', resolve, { once: true }));
+    const completed = new Promise(resolve => dialog.dlg.ownerDocument.addEventListener('lookupchange', resolve, { once: true }));
     action();
     return completed;
   }
@@ -74,12 +74,12 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     rowNamed(dialog, 'question').querySelector('[data-act="edit"]').click();
     assert.strictEqual(dialog.dlg.querySelector('.cd-edit').maxLength, 32, 'rename input is limited to 32');
 
-    const post = (action, body) => this.win.fetch(`./api/catalog?action=${action}`, {
+    const post = (action, body) => this.win.fetch(`./api/lookup?action=${action}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
     }).then(response => response.json());
     assert.true((await post('insert', { label: 'a'.repeat(32) })).result, '32 characters are accepted');
     assert.false((await post('insert', { label: 'b'.repeat(33) })).result, 'insert rejects 33 characters');
-    assert.false((await post('update', { catalog_id: 5, label: 'b'.repeat(33) })).result, 'rename rejects 33 characters');
+    assert.false((await post('update', { lookup_id: 5, label: 'b'.repeat(33) })).result, 'rename rejects 33 characters');
     assert.false((await post('insert', { label: 'ÚRGENT' })).result, 'duplicates ignore case and accents');
   });
 
@@ -98,42 +98,42 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     };
     const dialog = await openDialog(this);
     await write(dialog, () => change(this.win, rowNamed(dialog, 'question').querySelector('[data-field="active"]'), false));
-    assert.deepEqual(requests[0].body, { catalog_id: 5, active: 'No' }, 'update sends the enum and no version');
+    assert.deepEqual(requests[0].body, { lookup_id: 5, active: 'No' }, 'update sends the enum and no version');
     rowNamed(dialog, 'question').querySelector('[data-act="delete"]').click();
     await write(dialog, () => dialog.msgOk.click());
-    assert.deepEqual(requests[1].body, { catalog_id: 5 }, 'delete sends no version');
+    assert.deepEqual(requests[1].body, { lookup_id: 5 }, 'delete sends no version');
   });
 
-  QUnit.test('hosting buttons open separate catalogs and create new dialogs', async function (assert) {
-    const catalogButton = this.doc.querySelector('[data-catalog="./api/catalog"][data-mode="R/W"]:not([data-reorder])');
-    const categoryButton = this.doc.querySelector('[data-catalog="./api/category"]');
-    const catalog = await openFromButton(this, catalogButton);
-    assert.ok(catalog.dlg.open, 'Catalog button opens its dialog');
-    assert.deepEqual(names(catalog), ['urgent', 'bug', 'feature', 'docs', 'question'], 'Catalog button loads its entries');
-    catalog.elInput.value = 'Button test';
-    await write(catalog, () => catalog.elAdd.querySelector('button').click());
-    assert.ok(rowNamed(catalog, 'Button test'), 'Catalog button allows adding an item');
-    closeFromButton(catalog);
-    assert.notOk(catalog.dlg.open, 'Close button closes Catalog');
-    assert.notOk(catalog.dlg.isConnected, 'closed Catalog dialog is removed');
-    assert.notOk(catalogButton.catalogDialog, 'button does not retain the closed instance');
+  QUnit.test('hosting buttons open separate lookups and create new dialogs', async function (assert) {
+    const lookupButton = this.doc.querySelector('[data-lookup="./api/lookup"][data-mode="R/W"]:not([data-reorder])');
+    const categoryButton = this.doc.querySelector('[data-lookup="./api/category"]');
+    const lookup = await openFromButton(this, lookupButton);
+    assert.ok(lookup.dlg.open, 'Lookup button opens its dialog');
+    assert.deepEqual(names(lookup), ['urgent', 'bug', 'feature', 'docs', 'question'], 'Lookup button loads its entries');
+    lookup.elInput.value = 'Button test';
+    await write(lookup, () => lookup.elAdd.querySelector('button').click());
+    assert.ok(rowNamed(lookup, 'Button test'), 'Lookup button allows adding an item');
+    closeFromButton(lookup);
+    assert.notOk(lookup.dlg.open, 'Close button closes Lookup');
+    assert.notOk(lookup.dlg.isConnected, 'closed Lookup dialog is removed');
+    assert.notOk(lookupButton.lookupDialog, 'button does not retain the closed instance');
 
     const categories = await openFromButton(this, categoryButton);
     assert.ok(categories.dlg.open, 'Categories button opens its dialog');
-    assert.notStrictEqual(categories.dlg, catalog.dlg, 'different buttons have separate dialogs');
-    assert.deepEqual(names(categories), ['Hardware', 'Services', 'Software'], 'Categories button loads its own catalog');
+    assert.notStrictEqual(categories.dlg, lookup.dlg, 'different buttons have separate dialogs');
+    assert.deepEqual(names(categories), ['Hardware', 'Services', 'Software'], 'Categories button loads its own lookup');
     assert.ok(categories.elAdd.hidden, 'Categories respects the mock user permission');
     closeFromButton(categories);
 
-    const reopened = await openFromButton(this, catalogButton);
-    assert.notStrictEqual(reopened.dlg, catalog.dlg, 'the Catalog button creates a new dialog');
+    const reopened = await openFromButton(this, lookupButton);
+    assert.notStrictEqual(reopened.dlg, lookup.dlg, 'the Lookup button creates a new dialog');
     assert.ok(reopened.dlg.open, 'the new dialog is open');
-    assert.ok(rowNamed(reopened, 'Button test'), 'reopening reloads the Catalog from the mock');
-    assert.deepEqual(names(categories), ['Hardware', 'Services', 'Software'], 'opening Catalog leaves Categories unchanged');
+    assert.ok(rowNamed(reopened, 'Button test'), 'reopening reloads the Lookup from the mock');
+    assert.deepEqual(names(categories), ['Hardware', 'Services', 'Software'], 'opening Lookup leaves Categories unchanged');
   });
 
   QUnit.test('the no-reordering button still allows normal edits', async function (assert) {
-    const button = this.doc.querySelector('[data-catalog="./api/catalog"][data-reorder="off"]');
+    const button = this.doc.querySelector('[data-lookup="./api/lookup"][data-reorder="off"]');
     const requests = [];
     const mockFetch = this.win.fetch;
     this.win.fetch = (...args) => {
@@ -141,8 +141,8 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
       return mockFetch(...args);
     };
     const dialog = await openFromButton(this, button);
-    assert.ok(dialog.dlg.open, 'button opens the catalog');
-    assert.notOk(dialog.elAdd.hidden, 'the catalog is still editable');
+    assert.ok(dialog.dlg.open, 'button opens the lookup');
+    assert.notOk(dialog.elAdd.hidden, 'the lookup is still editable');
     assert.strictEqual(dialog.dlg.querySelectorAll('.cd-handle, [data-act="up"], [data-act="down"]').length, 0, 'reorder controls are absent');
     assert.ok(rows(dialog).every(row => !row.draggable), 'rows cannot be dragged');
     dialog.elInput.value = 'No reorder test';
@@ -176,7 +176,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
       }
       return mockFetch(...args);
     };
-    const button = this.doc.querySelector('[data-catalog="./api/catalog"][data-mode="R/W"]:not([data-reorder])');
+    const button = this.doc.querySelector('[data-lookup="./api/lookup"][data-mode="R/W"]:not([data-reorder])');
     const dialog = await openFromButton(this, button);
     dialog.elInput.value = 'Pending write';
     dialog.elAdd.querySelector('button').click();
@@ -192,7 +192,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     reopened.elInput.value = 'Another write';
     await write(reopened, () => reopened.elAdd.querySelector('button').click());
     assert.ok(rowNamed(reopened, 'Another write'), 'reopened dialog remains usable while the first write is pending');
-    const changed = new Promise(resolve => this.doc.addEventListener('catalogchange', resolve, { once: true }));
+    const changed = new Promise(resolve => this.doc.addEventListener('lookupchange', resolve, { once: true }));
     releaseWrite();
     const event = await changed;
     assert.strictEqual(event.detail.action, 'insert', 'document receives the completed write notification');
@@ -217,11 +217,11 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
       }
       return mockFetch(...args);
     };
-    const button = this.doc.querySelector('[data-catalog="./api/catalog"][data-mode="R/W"]:not([data-reorder])');
+    const button = this.doc.querySelector('[data-lookup="./api/lookup"][data-mode="R/W"]:not([data-reorder])');
     const dialog = await openFromButton(this, button);
-    const failed = new Promise(resolve => this.doc.addEventListener('catalogerror', resolve, { once: true }));
+    const failed = new Promise(resolve => this.doc.addEventListener('lookuperror', resolve, { once: true }));
     let changed = false;
-    this.doc.addEventListener('catalogchange', () => { changed = true; }, { once: true });
+    this.doc.addEventListener('lookupchange', () => { changed = true; }, { once: true });
     dialog.elInput.value = 'Unknown result';
     dialog.elAdd.querySelector('button').click();
     closeFromButton(dialog);
@@ -234,7 +234,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     assert.notOk(changed, 'no successful write event was emitted');
     assert.strictEqual(this.doc.querySelectorAll('dialog').length, 0, 'failure does not recreate the closed dialogs');
     const reopened = await openFromButton(this, button);
-    assert.notOk(rowNamed(reopened, 'Unknown result'), 'catalog can be reopened after the failed request');
+    assert.notOk(rowNamed(reopened, 'Unknown result'), 'lookup can be reopened after the failed request');
   });
 
   QUnit.test('an invalid list response is logged and shown while open', async function (assert) {
@@ -246,7 +246,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     let resolveLog;
     const logged = new Promise(resolve => { resolveLog = resolve; });
     this.win.console.error = (...args) => resolveLog(args);
-    const dialog = new this.win.CatalogDialog({ api: './api/catalog', mode: 'R/W' });
+    const dialog = new this.win.LookupDialog({ api: './api/lookup', mode: 'R/W' });
     const opening = dialog.open();
     const error = await logged;
     assert.strictEqual(error[1].message, 'unexpected reply', 'invalid list error is logged');
@@ -262,7 +262,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     this.win.fetch = async () => { await gate; throw new Error('list connection lost'); };
     const errors = [];
     this.win.console.error = (...args) => errors.push(args);
-    const dialog = new this.win.CatalogDialog({ api: './api/catalog', mode: 'R/W' });
+    const dialog = new this.win.LookupDialog({ api: './api/lookup', mode: 'R/W' });
     const opening = dialog.open();
     dialog.destroy();
     releaseList();
@@ -286,11 +286,11 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     const errors = [];
     this.win.console.error = (...args) => errors.push(args);
     let changes = 0;
-    this.doc.addEventListener('catalogchange', () => { changes++; });
+    this.doc.addEventListener('lookupchange', () => { changes++; });
     const dialog = await openDialog(this);
     for (const name of ['No id', 'Bare true']) {
       bare = name === 'Bare true';
-      const failed = new Promise(resolve => this.doc.addEventListener('catalogerror', resolve, { once: true }));
+      const failed = new Promise(resolve => this.doc.addEventListener('lookuperror', resolve, { once: true }));
       dialog.elInput.value = name;
       dialog.elAdd.querySelector('button').click();
       const event = await failed;
@@ -319,7 +319,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     const dialog = await openDialog(this);
     rowNamed(dialog, 'question').querySelector('[data-act="edit"]').click();
     dialog.dlg.querySelector('.cd-edit').value = 'New question';
-    const changed = new Promise(resolve => this.doc.addEventListener('catalogchange', resolve, { once: true }));
+    const changed = new Promise(resolve => this.doc.addEventListener('lookupchange', resolve, { once: true }));
     dialog.dlg.querySelector('[data-act="save"]').click();
     const cancel = new this.win.Event('cancel', { cancelable: true });
     dialog.dlg.dispatchEvent(cancel);
@@ -336,7 +336,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
 
   QUnit.test('clicking outside and Escape do not close; only X and Close buttons do, and missing options use defaults', async function (assert) {
     const button = this.doc.createElement('button');
-    button.dataset.catalog = './api/catalog';
+    button.dataset.lookup = './api/lookup';
     this.doc.body.append(button);
     const dialog = await openFromButton(this, button);
     assert.ok(dialog.elAdd.hidden, 'missing mode defaults to read-only');
@@ -371,7 +371,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
       if (new URL(args[0], this.win.location.href).searchParams.get('action') === 'list' && calls++ === 0) await gate;
       return mockFetch(...args);
     };
-    const button = this.doc.querySelector('[data-catalog="./api/catalog"][data-mode="R/W"]:not([data-reorder])');
+    const button = this.doc.querySelector('[data-lookup="./api/lookup"][data-mode="R/W"]:not([data-reorder])');
     button.click();
     const oldDialog = this.doc.querySelector('dialog.cd[open]');
     oldDialog.querySelector('[data-act="close"]').click();
@@ -387,7 +387,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
   QUnit.test('loads the list and respects read-only modes', async function (assert) {
     const editor = await openDialog(this);
     assert.deepEqual(names(editor), ['urgent', 'bug', 'feature', 'docs', 'question'], 'editor sees the server order');
-    assert.strictEqual(editor.dlg.querySelector('h2').textContent, 'Catalog', 'title comes from server metadata');
+    assert.strictEqual(editor.dlg.querySelector('h2').textContent, 'Lookup', 'title comes from server metadata');
     assert.notOk(editor.elAdd.hidden, 'editor can add items');
     editor.destroy();
 
@@ -403,7 +403,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     viewer.destroy();
 
     const categories = await openDialog(this, 'R/W', './api/category');
-    assert.deepEqual(names(categories), ['Hardware', 'Services', 'Software'], 'loads a second catalog');
+    assert.deepEqual(names(categories), ['Hardware', 'Services', 'Software'], 'loads a second lookup');
     assert.strictEqual(categories.dlg.querySelector('h2').textContent, 'Categories', 'its title also comes from server metadata');
     assert.ok(categories.elAdd.hidden, 'server can restrict a requested editor to read-only');
   });
@@ -450,7 +450,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     this.win.fetch = async (...args) => {
       const reply = await (await mockFetch(...args)).json();
       const sent = JSON.parse(args[1].body);
-      if (sent.label) reply.row = { ...reply.row, catalog_id: 999, label: sent.label.toUpperCase() };
+      if (sent.label) reply.row = { ...reply.row, lookup_id: 999, label: sent.label.toUpperCase() };
       return new this.win.Response(JSON.stringify(reply), { status: 200 });
     };
     const dialog = await openDialog(this);
@@ -465,10 +465,10 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     assert.notOk('label' in dialog.items[4].f, 'the name is not kept among the extra fields');
   });
 
-  QUnit.test('a catalog button inside a host form does not submit it', async function (assert) {
+  QUnit.test('a lookup button inside a host form does not submit it', async function (assert) {
     const form = this.doc.createElement('form');
     const button = this.doc.createElement('button');
-    button.dataset.catalog = './api/catalog';
+    button.dataset.lookup = './api/lookup';
     form.append(button);
     this.doc.body.append(form);
     let submits = 0;
@@ -508,7 +508,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     viewer.destroy();
 
     const categories = await openDialog(this, 'R/O', './api/category');
-    assert.deepEqual(inactive(categories), [], 'a catalog without `active` never gets it');
+    assert.deepEqual(inactive(categories), [], 'a lookup without `active` never gets it');
   });
 
   QUnit.test('icon and name share one [data-cd-entry] span', async function (assert) {
@@ -536,7 +536,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     assert.deepEqual([...dialog.pickGrid.children].map(b => b.title), ['Fire', 'Star', 'Flag', 'Circle', 'Bug'], 'it offers the options sent by the server');
     assert.strictEqual(this.doc.activeElement, dialog.pickNone, 'the current choice (none) has focus');
     await write(dialog, () => dialog.pickGrid.querySelector('[data-pick="fire"]').click());
-    assert.deepEqual(bodies.pop(), { catalog_id: 3, icon: 'fire' }, 'only the icon is sent');
+    assert.deepEqual(bodies.pop(), { lookup_id: 3, icon: 'fire' }, 'only the icon is sent');
     assert.ok(icon('feature').querySelector('svg') && icon('urgent').querySelector('svg'), 'two entries share the icon');
     await new Promise(resolve => this.win.setTimeout(resolve, 0));
     assert.strictEqual(this.doc.activeElement, button('feature'), 'focus returns to the icon button');
@@ -545,7 +545,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     dialog.pickGrid.querySelector('[data-pick="fire"]').dispatchEvent(new this.win.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
     assert.strictEqual(this.doc.activeElement.dataset.pick, 'star', 'arrows move through the grid');
     await write(dialog, () => dialog.pickNone.click());
-    assert.deepEqual(bodies.pop(), { catalog_id: 3, icon: '' }, 'No icon sends an empty value');
+    assert.deepEqual(bodies.pop(), { lookup_id: 3, icon: '' }, 'No icon sends an empty value');
     assert.notOk(icon('feature'), 'the icon is gone');
 
     for (const pick of [() => dialog.pickDlg.close(), () => dialog.pickGrid.querySelector('[data-pick="fire"]').click()]) {
@@ -558,7 +558,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
 
     button('urgent').click();
     dialog.destroy();
-    assert.strictEqual(this.doc.querySelectorAll('dialog').length, 0, 'closing the catalog removes the open picker');
+    assert.strictEqual(this.doc.querySelectorAll('dialog').length, 0, 'closing the lookup removes the open picker');
     const viewer = await openDialog(this, 'R/O');
     assert.ok(rowNamed(viewer, 'urgent').querySelector('.cd-fieldicon svg'), 'viewers see the icon');
     assert.notOk(viewer.dlg.querySelector('[data-act="icon"]'), 'viewers cannot change it');
@@ -686,7 +686,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     dialog.destroy();
 
     const categories = await openDialog(this, 'R/O', './api/category');
-    assert.ok(categories.elDetails.hidden, 'details are hidden for a catalog without extra fields');
+    assert.ok(categories.elDetails.hidden, 'details are hidden for a lookup without extra fields');
   });
 
   QUnit.test('formats metadata numbers without changing their values or types', async function (assert) {
@@ -820,7 +820,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     };
 
     const dialog = await openDialog(this);
-    const changed = new Promise(resolve => this.doc.addEventListener('catalogchange', resolve, { once: true }));
+    const changed = new Promise(resolve => this.doc.addEventListener('lookupchange', resolve, { once: true }));
     dialog.elInput.value = 'Busy lock';
     dialog.elAdd.querySelector('button').click();
     await started;
@@ -880,7 +880,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
 
     rowNamed(dialog, 'question').querySelector('[data-act="edit"]').click();
     dialog.dlg.querySelector('.cd-edit').value = 'admin';
-    const refused = new Promise(resolve => this.doc.addEventListener('catalogerror', resolve, { once: true }));
+    const refused = new Promise(resolve => this.doc.addEventListener('lookuperror', resolve, { once: true }));
     dialog.dlg.querySelector('[data-act="save"]').click();
     await refused;
     assert.ok(dialog.msgDlg.open, 'server refusal is shown');
@@ -1069,7 +1069,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     const dialog = await openDialog(this);
     assert.notOk(dialog.elRefresh.disabled, 'refresh button is enabled after initial load');
 
-    await this.win.fetch('./api/catalog?action=insert', {
+    await this.win.fetch('./api/lookup?action=insert', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ label: 'remote' })
     });
     assert.notOk(rowNamed(dialog, 'remote'), 'remote change is not yet in the dialog');
@@ -1150,7 +1150,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
       return mockFetch(input, init);
     };
 
-    const dialog = await openDialog(this, 'R/W', './api/catalog?tenant=acme&v=2');
+    const dialog = await openDialog(this, 'R/W', './api/lookup?tenant=acme&v=2');
     dialog.elInput.value = 'Query test';
     await write(dialog, () => dialog.elAdd.querySelector('button').click());
 
@@ -1235,7 +1235,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
   }
 
   QUnit.test('the rows always come in `rows`', async function (assert) {
-    editReplies(this, reply => { reply.meta.listKey = 'catalog'; reply.catalog = []; });
+    editReplies(this, reply => { reply.meta.listKey = 'lookup'; reply.lookup = []; });
     const dialog = await openDialog(this);
     assert.strictEqual(rows(dialog).length, 5, 'meta.listKey has no effect');
   });
@@ -1262,7 +1262,7 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     const checked = rows(dialog).filter(row => row.querySelector('[data-field="active"]').checked);
     assert.deepEqual(checked.map(row => row.dataset.id), ['5'], 'anything else is off');
     await write(dialog, () => change(this.win, rowNamed(dialog, 'urgent').querySelector('[data-field="active"]'), true));
-    assert.deepEqual(requests[0].body, { catalog_id: 1, active: 'Yes' }, 'the enum is sent whatever the row held');
+    assert.deepEqual(requests[0].body, { lookup_id: 1, active: 'Yes' }, 'the enum is sent whatever the row held');
   });
 
   QUnit.test('sortable: a new item goes last and its position is sent', async function (assert) {

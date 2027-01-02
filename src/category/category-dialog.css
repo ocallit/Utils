@@ -1,4 +1,4 @@
-/* Catalog dialog – styles. Scoped by .cat (main dialog) and .cat-msg (message dialog). */
+/* Category dialog – styles. Scoped by .cat (main dialog) and .cat-msg (message dialog). */
 dialog.cat, dialog.cat-msg {
   --cat-bg: #fff; --cat-fg: #1c1e21; --cat-muted: #6b7280; --cat-line: #d9dce1;
   --cat-accent: #2563eb; --cat-accent-fg: #fff; --cat-danger: #c0262d; --cat-hover: #f1f3f5;
@@ -19,7 +19,7 @@ dialog.cat::backdrop, dialog.cat-msg::backdrop { background: transparent; }
 .cat [hidden], .cat-msg [hidden], dialog.cat[hidden] { display: none !important; }
 .cat, .cat *, .cat-msg, .cat-msg * { box-sizing: border-box; }
 
-/* Host page is frozen while a catalog dialog is open; only the dialog scrolls. */
+/* Host page is frozen while a category dialog is open; only the dialog scrolls. */
 html.cat-lock { overflow: hidden; padding-right: var(--cat-scrollbar, 0px); }
 dialog.cat, dialog.cat-msg { overscroll-behavior: contain; }
 .cat-list { overscroll-behavior: contain; }

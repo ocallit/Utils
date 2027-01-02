@@ -1,18 +1,18 @@
 <?php
 
-namespace Ocallit\Utils\Catalog;
+namespace Ocallit\Utils\Lookup;
 
 /**
- * Defines what happens to existing references in related tables when a catalog
+ * Defines what happens to existing references in related tables when a lookup
  * entry is soft-deleted (active = 'No').
  *
  * Unlike SQL ON DELETE clauses, these rules are enforced in PHP because a soft
  * delete performs an UPDATE rather than removing the row.
  */
-enum CatalogOnDelete: string {
+enum LookupOnDelete: string {
     /**
      * Block the soft delete if any related table references this entry.
-     * Mirrors SQL ON DELETE RESTRICT (use for required catalogs).
+     * Mirrors SQL ON DELETE RESTRICT (use for required lookups).
      */
     case Restrict = 'restrict';
 
@@ -31,7 +31,7 @@ enum CatalogOnDelete: string {
 
     /**
      * Soft-delete the entry and leave existing entity references untouched.
-     * Use for business/historical catalogs where past records keep their value.
+     * Use for business/historical lookups where past records keep their value.
      */
     case KeepReferences = 'keep_references';
 }

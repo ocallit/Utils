@@ -1,8 +1,8 @@
-# Catalog Dialog – Server API Reference (`api.md`)
+# Lookup Dialog – Server API Reference (`api.md`)
 
-Complete wire specification for any backend endpoint serving `CatalogDialog` (`catalog-dialog.js`).
+Complete wire specification for any backend endpoint serving `LookupDialog` (`lookup-dialog.js`).
 
-This is an **action-based POST API** (not REST). Every catalog has one base URL (for example `./api/catalog` or `./api/catalog.php?name=catalog`), and the server dispatches on the `action` query parameter.
+This is an **action-based POST API** (not REST). Every lookup has one base URL (for example `./api/lookup` or `./api/lookup.php?name=lookup`), and the server dispatches on the `action` query parameter.
 
 ---
 
@@ -54,11 +54,11 @@ Called when the dialog opens and when the user clicks the **Refresh (`↻`)** bu
   // REQUIRED: Schema and display metadata owned by the server.
   // Every `list` reply completely replaces the previous `meta`.
   "meta": {
-    "idField": "catalog_id",          // REQUIRED (non-empty string): primary key column name in rows & write payloads
+    "idField": "lookup_id",          // REQUIRED (non-empty string): primary key column name in rows & write payloads
     "nameField": "label",             // REQUIRED (non-empty string): display name column name in rows & write payloads
     "itemLabel": "entry",             // OPTIONAL (string, default "item"): singular noun for UI copy
     "itemLabelPlural": "entries",     // OPTIONAL (string, default itemLabel + "s"): plural noun for UI copy
-    "title": "Catalog",               // OPTIONAL (string, default "Catalog"): dialog heading
+    "title": "Lookup",               // OPTIONAL (string, default "Lookup"): dialog heading
     "maxLength": 32,                  // OPTIONAL (number, default 32): max characters in add & rename inputs
     "sortable": true,                 // OPTIONAL (boolean, default true): false = no order of its own: always alphabetical, no reordering
     "reservedNames": ["admin"],       // OPTIONAL (string[], default []): case/accent-insensitive names blocked early on add/rename (may be omitted or empty; server stays authoritative)
@@ -122,7 +122,7 @@ Called when the dialog opens and when the user clicks the **Refresh (`↻`)** bu
   // REQUIRED: the rows, always in "rows", in display order (when meta.sortable is false the client sorts them by name).
   "rows": [
     {
-      "catalog_id": 1,                        // [meta.idField]: number | string
+      "lookup_id": 1,                        // [meta.idField]: number | string
       "label": "urgent",                      // [meta.nameField]: string
       "active": "Yes",                        // bool: "Yes" | "No"
       "css": "red",                           // select: string | number matching an option value (or space-separated CSS classes)
@@ -162,7 +162,7 @@ Called when the dialog opens and when the user clicks the **Refresh (`↻`)** bu
 - **`number`**: Formatted with `,` thousands separators and `.` decimal point regardless of locale. Exact decimals retain trailing zeros; send integers larger than $2^{53}-1$ or exact decimals as strings. Values in scientific notation (e.g., `1e-7`, `"0.05e1"`, `"6.02e23"`) are displayed verbatim as strings.
 - **`text`**: Rendered verbatim via `textContent` (never parsed as HTML).
 
-### Minimal `list` Response Example (Plain Alphabetical Catalog)
+### Minimal `list` Response Example (Plain Alphabetical Lookup)
 
 ```json
 {
@@ -210,7 +210,7 @@ All four write actions (`insert`, `update`, `delete`, `reorder`) return either a
 ```
 
 - `message` (optional string): displayed verbatim in the alert dialog. If omitted or empty, the widget displays `"The server refused this action."`.
-- On refusal, the widget **does not** modify local state (any changed inline control reverts to its previous value) and emits `catalogerror` on `document`.
+- On refusal, the widget **does not** modify local state (any changed inline control reverts to its previous value) and emits `lookuperror` on `document`.
 
 ### Complete `row` (on `insert` and `update`)
 
@@ -220,7 +220,7 @@ Accepted `insert` and `update` responses carry `"row"`: the complete table row a
 {
   "result": true,
   "row": {
-    "catalog_id": 7,
+    "lookup_id": 7,
     "label": "renamed",
     "active": "Yes",
     "css": "",
@@ -251,7 +251,7 @@ Creates a new item. The client never sends defaults like `active`, `css`, or `si
 ```
 
 - `[meta.nameField]`: trimmed and non-empty.
-- `position` (only when the catalog is sortable): the 1-based place the client gave the new item, always last. It is a place in the list, as in `reorder`, not a raw column value: if existing rows are not numbered 1..n yet (e.g. `sort_order` still at its default `9000`), number them first, or the new item comes before them after a reload.
+- `position` (only when the lookup is sortable): the 1-based place the client gave the new item, always last. It is a place in the list, as in `reorder`, not a raw column value: if existing rows are not numbered 1..n yet (e.g. `sort_order` still at its default `9000`), number them first, or the new item comes before them after a reload.
 
 ### Response (Accepted)
 
@@ -261,7 +261,7 @@ Creates a new item. The client never sends defaults like `active`, `css`, or `si
   "id": 12,                                // REQUIRED (number | string): new primary key.
                                            // If missing, null or empty, the widget reports a server error and adds no row.
   "row": {                                 // REQUIRED (object): the complete row as stored
-    "catalog_id": 12,
+    "lookup_id": 12,
     "label": "priority",
     "active": "Yes",
     "css": "",
@@ -295,16 +295,16 @@ Updates a single property of one row (rename, boolean checkbox toggle, or select
 
 ```jsonc
 // Rename:
-{ "catalog_id": 7, "label": "renamed" }
+{ "lookup_id": 7, "label": "renamed" }
 
 // Toggle a bool field (always "Yes" or "No"):
-{ "catalog_id": 7, "active": "No" }
+{ "lookup_id": 7, "active": "No" }
 
 // Change a select field:
-{ "catalog_id": 7, "css": "blue" }
+{ "lookup_id": 7, "css": "blue" }
 
 // Choose an icon ("" = no icon; always accept "" and never require icons to be unique):
-{ "catalog_id": 7, "icon": "fire" }
+{ "lookup_id": 7, "icon": "fire" }
 ```
 
 ### Response (Accepted)
@@ -313,7 +313,7 @@ Updates a single property of one row (rename, boolean checkbox toggle, or select
 {
   "result": true,
   "row": {                                 // REQUIRED (object): the complete row as stored
-    "catalog_id": 7,
+    "lookup_id": 7,
     "label": "renamed",
     "active": "Yes",
     "css": "red",
@@ -345,7 +345,7 @@ Deletes one item after the user confirms in the confirmation dialog.
 
 ```json
 {
-  "catalog_id": 7
+  "lookup_id": 7
 }
 ```
 
@@ -379,14 +379,14 @@ Persists a new full display order after drag-and-drop (via handle), `▲`/`▼` 
 ```json
 {
   "order": [
-    { "catalog_id": 2, "position": 1 },
-    { "catalog_id": 1, "position": 2 },
-    { "catalog_id": 3, "position": 3 }
+    { "lookup_id": 2, "position": 1 },
+    { "lookup_id": 1, "position": 2 },
+    { "lookup_id": 3, "position": 3 }
   ]
 }
 ```
 
-- `order` always lists **every** row in the catalog with 1-based `position` values.
+- `order` always lists **every** row in the lookup with 1-based `position` values.
 - The server must verify that the ID set in `order` matches the current set of rows in the database (rejecting stale concurrent reorders).
 
 ### Response (Accepted)
@@ -414,10 +414,10 @@ Persists a new full display order after drag-and-drop (via handle), `▲`/`▼` 
 |---|---|---|
 | `list` fails on `open()` (network, timeout, non-2xx, bad JSON, missing `meta`/`rows` array) | Logs via `console.error`, shows `"Connection error"` dialog if still open, then destroys dialog. | *(none)* |
 | `list` fails on `refresh()` | Logs via `console.error`, shows `"Connection error"` dialog, keeps dialog open with previous data, refocuses Refresh button. | *(none)* |
-| Write accepted (`result: true` or `true`) | Applies local change (`paintRow` / remove), calls `options.onChange(action)`. | `catalogchange` `{ api, action }` |
-| Write refused (`result: false`) | Does not mutate local state (reverts inline control), shows `"Not allowed"` dialog with `message`. | `catalogerror` `{ api, action, message }` |
-| Write transport error (network failure, non-2xx, bad JSON) | Logs via `console.error`, shows `"Connection error"` warning that outcome is unknown and user should refresh before retrying. | `catalogerror` `{ api, action, message }` |
-| `insert` accepted without `id` | Logs via `console.error`, adds no row, shows `"Server error"` asking the user to refresh before retrying. | `catalogerror` `{ api, action, message }` |
+| Write accepted (`result: true` or `true`) | Applies local change (`paintRow` / remove), calls `options.onChange(action)`. | `lookupchange` `{ api, action }` |
+| Write refused (`result: false`) | Does not mutate local state (reverts inline control), shows `"Not allowed"` dialog with `message`. | `lookuperror` `{ api, action, message }` |
+| Write transport error (network failure, non-2xx, bad JSON) | Logs via `console.error`, shows `"Connection error"` warning that outcome is unknown and user should refresh before retrying. | `lookuperror` `{ api, action, message }` |
+| `insert` accepted without `id` | Logs via `console.error`, adds no row, shows `"Server error"` asking the user to refresh before retrying. | `lookuperror` `{ api, action, message }` |
 
 ---
 
