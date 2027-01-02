@@ -138,16 +138,17 @@ How each combination behaves:
 |---|---|
 | `bool`, `editable:true` | Checkbox in the row (the usual `active` flag). Accepts `"Yes"` / `"No"` or JSON booleans and sends changes in the same representation. |
 | `select`, `editable:true` | Dropdown in the row; the selected option's `icon` shows before the name |
-| anything else (`since`, `count`, `used`, `created_by`, …) | **Read-only**: shown in the status bar when the row is selected, e.g. `bug · Registered: Dec 19, 2025 · Used by: 7` |
+| anything else (`since`, `count`, `used`, `created_by`, …) | **Read-only**: shown in the status bar when the row is hovered or selected, e.g. `bug · Registered: Dec 19, 2025 · Used by: 7` |
 
 Rules:
 - Entries with an invalid `key`, unknown `type`, or a `select` without `options` are ignored.
 - Because field keys are exposed on rows as HTML `data-<key>` attributes (which HTML treats in lowercase), keys must be lowercase—consistent `snake_case` (e.g., `created_by`, `used_count`, `_source`, `count_2`) keeps JSON keys, database columns, and CSS attribute selectors matching cleanly. Uppercase letters (`createdBy`) and hyphens (`created-by`) are rejected.
 - The status bar for details appears only if the catalog has at least one read-only field; otherwise it is hidden.
 - A row selects on click, or when anything in it gets keyboard focus.
+- With a mouse, hovering a row previews its details in the status bar without selecting it; leaving the list shows the selected row again. Touch devices select by tapping.
 - Dates: ISO 8601 from the server, shown in the user's locale. A plain `YYYY-MM-DD` is treated as a calendar date (no timezone shift). Numbers display with commas for thousands and a period for decimals, regardless of locale. Integer representations have no decimal point; decimal strings retain their digits and trailing zeros; values in scientific notation (e.g., `1e-7`, `6.02e23`) are displayed as-is as strings. Numeric values remain numbers and numeric strings remain strings in the row data. Send exact or large values as strings, since JSON numbers may lose precision in JavaScript before display. Missing/empty values are skipped.
 - Every field value is also set on the row as a lowercase `data-<key>` attribute (e.g. `li[data-active="No"]`, `li[data-css="red"]`, `li[data-created_by="Alice"]`) so you can style rows by value. Inactive rows (`active` off) also get the class `cd-inactive` on the `<li>` and are already muted/italic.
-- The icon (if any) and the name are wrapped in one `<span class="cd-entry" data-cd-entry>`; target it from code with `[data-cd-entry]`.
+- The icon (if any) and the name are wrapped in one `<span class="cd-entry" data-cd-entry="7">` whose value is the entry's id; target it from code with `[data-cd-entry]` or `[data-cd-entry="7"]`.
 - If a catalog defines a `css` field, its value (one or more space-separated CSS class names, excluding `cd`/`cd-*`) is applied directly to the item's `<span class="cd-name">` in both R/O and R/W modes so each item renders in its own class inside the dialog; the host page's CSS is responsible for styling those classes (e.g., `background-color`, `color`, padding).
 - View-only dialog: no controls in the rows. `active` shows an **Inactive** label only on inactive rows; any other editable `bool` shows its `label` only when on. An editable `select` moves to the status bar, except `css`, which the name already shows.
 - With a `filter:true` field: editors start on **All**, viewers (R/O) start on the first state (**Active**). Refresh keeps the user's choice.

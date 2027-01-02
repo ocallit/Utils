@@ -517,6 +517,39 @@ QUnit.module('Catalog dialog with mock API', function (hooks) {
     assert.deepEqual(classes('urgent'), ['cd-fieldicon', 'cd-name'], 'icon first, then the name');
     assert.deepEqual(classes('feature'), ['cd-name'], 'without an icon the wrapper is still there');
     assert.ok(rows(dialog).every(row => row.querySelectorAll('[data-cd-entry]').length === 1), 'one wrapper per row');
+    assert.ok(rows(dialog).every(row => row.querySelector('[data-cd-entry]').dataset.cdEntry === row.dataset.id), 'its value is the entry id');
+  });
+
+  QUnit.test('hovering previews the details without selecting the row', async function (assert) {
+    const dialog = await openDialog(this);
+    const point = (name, type, pointerType = 'mouse') => (name ? rowNamed(dialog, name).querySelector('.cd-name') : dialog.elList)
+        .dispatchEvent(new this.win.PointerEvent(type, { bubbles: true, pointerType }));
+    const shows = name => dialog.elDetails.textContent.startsWith(name);
+    const hint = dialog.elDetails.textContent;
+
+    point('bug', 'pointermove', 'touch');
+    assert.strictEqual(dialog.elDetails.textContent, hint, 'touch does not preview');
+    point('bug', 'pointermove');
+    assert.ok(shows('bug ·'), 'mouse previews the row');
+    assert.strictEqual(dialog.selectedId, null, 'nothing is selected');
+    assert.strictEqual(dialog.elDetails.getAttribute('aria-live'), 'off', 'previews are silent');
+    point(null, 'pointerleave');
+    assert.strictEqual(dialog.elDetails.textContent, hint, 'leaving without a selection restores the hint');
+
+    rowNamed(dialog, 'urgent').querySelector('.cd-name').click();
+    assert.strictEqual(dialog.elDetails.getAttribute('aria-live'), 'polite', 'selections are announced');
+    point('docs', 'pointermove');
+    assert.ok(shows('docs ·'), 'preview replaces the selected details');
+    assert.ok(rowNamed(dialog, 'urgent').classList.contains('cd-selected'), 'the selection stays');
+    point(null, 'pointerleave');
+    assert.ok(shows('urgent ·'), 'leaving the list shows the selected row again');
+
+    point('docs', 'pointermove');
+    rowNamed(dialog, 'feature').focus();
+    assert.ok(shows('feature ·'), 'keyboard selection wins over a resting mouse');
+    point('docs', 'pointermove');
+    dialog.setFilter('urg');
+    assert.ok(shows('feature ·'), 'filtering drops the preview');
   });
 
   QUnit.test('adds and renames an item, then reloads it', async function (assert) {
